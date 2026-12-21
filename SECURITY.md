@@ -1,0 +1,15 @@
+# Security model
+
+Fine Keyper targets accidental disclosure to agents, transcripts and ordinary process environments. It assumes a trusted user account, trusted local installation and trusted approved actions. This is an initial implementation, not an audited security boundary against malicious code running under your identity.
+
+- A random managed key encrypts the catalog and managed entries. Manual values use a separate random key. AES-256-GCM uses fresh nonces and associated data. Argon2id (64 MiB, three passes, two lanes, random salt) derives the password wrapping key. The database stores the wrapped keys, salt and vault metadata.
+- The OS keyring may store the managed key: macOS Keychain, Windows Credential Manager, Linux Secret Service. Login sessions, permissions and availability matter. Use `init --manual` to opt out. Do not assume pre-login unattended access. Back up the closed database securely and retain your password. Deletion cannot recall copies or guarantee physical erasure from backups, SQLite pages or SSDs.
+- A Managed value has no reveal API. During use plaintext can exist inside Keyper, the authorized upstream and explicitly trusted child programs. A Manual retrieval prints or displays plaintext. Never retrieve it from an agent-controlled terminal. Go cannot guarantee complete memory erasure.
+- The dashboard binds only to IPv4 loopback. Sign-in starts a local session. Changes, approval and Manual retrieval require the vault password. The owner-only local session file authorizes reads of metadata and action definitions, runs and locking. Lock stops new runs; it does not cancel in-flight operations. Protect the user profile and its file permissions. Do not expose the dashboard through a tunnel or public reverse proxy.
+- A local process with access to the same OS account may use the local session, query the OS keyring or tamper with files. Python runs with that account's permissions. Use only reviewed code. Trusted commands may disclose or persist any values passed to them. Digest checks cover the approved source and selected executable at check time, not dependencies, runtime environment or subsequent filesystem changes.
+- Approve only narrow, trusted endpoints. Query strings can be logged. Input values can change which records are accessed. Responses are projected when configured and checked for direct reflections and several common encodings. This cannot stop an adversarial server, transformed secrets, secondary tokens or arbitrary data disclosure. Use least-privilege upstream credentials. Never put values in scripts, metadata, YAML, shell arguments, audit descriptions or prompts.
+- Skills describe workflows; they do not restrict arbitrary command execution. For untrusted agents, isolate the OS identity and do not give the agent access to this vault or its keyring.
+
+## Reporting
+
+Use GitHub private vulnerability reporting if available, or privately contact the maintainer via their GitHub profile. Do not post live credentials, database files, session files or sensitive logs in issues.
