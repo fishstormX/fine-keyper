@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
@@ -12,11 +13,9 @@ import (
 	"net"
 	"net/http"
 	"os"
-
-	"path/filepath"
-
-	"context"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -189,7 +188,11 @@ func templates() map[string]string {
 	entries, _ := files.ReadDir("providers")
 	for _, e := range entries {
 		b, _ := files.ReadFile("providers/" + e.Name())
-		out[strings.TrimSuffix(e.Name(), ".yaml")] = string(b)
+		source := string(b)
+		if runtime.GOOS == "windows" && e.Name() == "command.yaml" {
+			source = strings.Replace(source, "/absolute/path/to/trusted-program", `C:\path\to\trusted-program.exe`, 1)
+		}
+		out[strings.TrimSuffix(e.Name(), ".yaml")] = source
 	}
 	return out
 }
