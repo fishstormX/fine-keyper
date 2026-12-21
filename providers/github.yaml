@@ -1,0 +1,8 @@
+name: github.example
+credential: github
+type: http
+url: https://api.github.com/user
+headers:
+  Authorization: "Bearer {{secret.token}}"
+  User-Agent: Fine-Keyper
+output: [login, id]

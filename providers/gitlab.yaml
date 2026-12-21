@@ -1,0 +1,9 @@
+name: gitlab.example
+credential: gitlab
+type: http
+url: https://gitlab.com/api/v4/projects/{{input.project}}/merge_requests
+headers:
+  PRIVATE-TOKEN: "{{secret.token}}"
+query:
+  state: opened
+output: [iid, title, web_url]

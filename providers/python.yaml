@@ -1,0 +1,14 @@
+name: python.example
+credential: python
+type: python
+url: https://api.github.com/user
+headers:
+  Authorization: "Bearer {{secret.token}}"
+  User-Agent: Fine-Keyper
+output: [login, id]
+script: |
+  from keyper import client
+
+  def main():
+      profile = client.request()
+      return {"username": profile["login"]}

@@ -1,0 +1,6 @@
+name: openai.example
+credential: openai
+type: http
+url: https://api.openai.com/v1/models
+headers:
+  Authorization: "Bearer {{secret.token}}"

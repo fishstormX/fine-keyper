@@ -1,0 +1,363 @@
+package main
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/zalando/go-keyring"
+	"golang.org/x/crypto/argon2"
+	_ "modernc.org/sqlite"
+)
+
+const service = "fine-keyper"
+
+var locked = errors.New("vault locked: run keyper unlock")
+var badPassword = errors.New("incorrect password or damaged vault")
+var invalid = errors.New("invalid name: use letters, digits, dot, underscore or dash (1-64)")
+var validName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
+var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+var b64 = base64.RawURLEncoding
+
+type Vault struct {
+	dir           string
+	db            *sql.DB
+	id            string
+	salt, wrapped []byte
+	system        bool
+}
+type Credential struct {
+	Name        string   `json:"name"`
+	Mode        string   `json:"mode"`
+	Group       string   `json:"group"`
+	Description string   `json:"description"`
+	Tags        []string `json:"tags"`
+	Fields      []string `json:"fields"`
+	Disabled    bool     `json:"disabled"`
+	Updated     string   `json:"updated"`
+}
+type entry struct {
+	Credential
+	Sealed []byte
+}
+type Binding struct {
+	Source   string `json:"source"`
+	Approved string `json:"approved,omitempty"`
+}
+type Record struct {
+	At    string `json:"at"`
+	Event string `json:"event"`
+	Name  string `json:"name"`
+}
+type State struct {
+	Items   map[string]entry
+	Groups  []string
+	Actions map[string]Binding
+	Audit   []Record
+}
+type Catalog struct {
+	Items   []Credential       `json:"credentials"`
+	Groups  []string           `json:"groups"`
+	Actions map[string]Binding `json:"actions"`
+	Audit   []Record           `json:"audit"`
+	System  bool               `json:"system"`
+}
+
+func (s *State) catalog(system bool) Catalog {
+	c := Catalog{Items: []Credential{}, Groups: s.Groups, Actions: s.Actions, Audit: s.Audit, System: system}
+	for _, v := range s.Items {
+		c.Items = append(c.Items, v.Credential)
+	}
+	sort.Slice(c.Items, func(i, j int) bool { return c.Items[i].Name < c.Items[j].Name })
+	return c
+}
+func (s *State) record(event, name string) {
+	s.Audit = append([]Record{{time.Now().UTC().Format(time.RFC3339), event, name}}, s.Audit...)
+	if len(s.Audit) > 500 {
+		s.Audit = s.Audit[:500]
+	}
+}
+func random(n int) []byte {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic("secure random unavailable")
+	}
+	return b
+}
+func aead(key []byte) cipher.AEAD {
+	b, err := aes.NewCipher(key)
+	if err != nil {
+		panic("invalid key")
+	}
+	g, err := cipher.NewGCM(b)
+	if err != nil {
+		panic("GCM unavailable")
+	}
+	return g
+}
+func seal(key, data []byte, label string) []byte {
+	g := aead(key)
+	n := random(g.NonceSize())
+	return g.Seal(n, n, data, []byte(label))
+}
+func unseal(key, data []byte, label string) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, locked
+	}
+	g := aead(key)
+	n := g.NonceSize()
+	if len(data) < n {
+		return nil, badPassword
+	}
+	out, err := g.Open(nil, data[:n], data[n:], []byte(label))
+	if err != nil {
+		return nil, badPassword
+	}
+	return out, nil
+}
+
+// A password unlocks both compartments. Only the managed key goes into the OS store.
+func derive(password string, salt []byte) []byte {
+	return argon2.IDKey([]byte(password), salt, 3, 64*1024, 2, 32)
+}
+func openVault(dir string) (*Vault, error) {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, err
+	}
+	file := filepath.Join(dir, "vault.db")
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	f.Close()
+	db, err := sql.Open("sqlite", file)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	v := &Vault{db: db, dir: dir}
+	_, err = db.Exec(`PRAGMA busy_timeout=5000;
+ CREATE TABLE IF NOT EXISTS vault (slot INTEGER PRIMARY KEY CHECK(slot=1),id TEXT,salt BLOB,wrapped BLOB,system INTEGER,locked INTEGER,data BLOB,rev INTEGER)`)
+	if err == nil {
+		err = db.QueryRow("SELECT id,salt,wrapped,system FROM vault").Scan(&v.id, &v.salt, &v.wrapped, &v.system)
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		db.Close()
+		return nil, err
+	}
+	return v, nil
+}
+func (v *Vault) init(password string, portable bool) error {
+	if v.id != "" {
+		return errors.New("already initialized")
+	}
+	if len(password) < 12 {
+		return errors.New("use at least 12 password bytes")
+	}
+	id := b64.EncodeToString(random(18))
+	salt := random(16)
+	k := derive(password, salt)
+	defer clear(k)
+	keys := random(64)
+	defer clear(keys)
+	wrapped := seal(k, keys, "keys:"+id)
+	system := false
+	if !portable {
+		if keyring.Set(service, id, b64.EncodeToString(keys[:32])) == nil {
+			r, err := keyring.Get(service, id)
+			system = err == nil && r == b64.EncodeToString(keys[:32])
+			if !system {
+				_ = keyring.Delete(service, id)
+			}
+		}
+	}
+	s := State{Items: map[string]entry{}, Actions: map[string]Binding{}, Groups: []string{"default"}, Audit: []Record{}}
+	s.record("initialized", "vault")
+	data, _ := json.Marshal(s)
+	_, err := v.db.Exec("INSERT INTO vault VALUES(1,?,?,?,?,0,?,0)", id, salt, wrapped, system, seal(keys[:32], data, "state:"+id))
+	if err != nil {
+		if system {
+			_ = keyring.Delete(service, id)
+		}
+		return err
+	}
+	v.id = id
+	v.salt = salt
+	v.wrapped = wrapped
+	v.system = system
+	return nil
+}
+func (v *Vault) auth(password string) ([]byte, error) {
+	if v.id == "" {
+		return nil, errors.New("run keyper init first")
+	}
+	k := derive(password, v.salt)
+	defer clear(k)
+	raw, err := unseal(k, v.wrapped, "keys:"+v.id)
+	if err != nil || len(raw) != 64 {
+		return nil, badPassword
+	}
+	return raw, nil
+}
+func (v *Vault) isLocked() bool {
+	var flag bool
+	return v.db.QueryRow("SELECT locked FROM vault").Scan(&flag) != nil || flag
+}
+func (v *Vault) auto() ([]byte, error) {
+	if !v.system || v.isLocked() {
+		return nil, locked
+	}
+	s, err := keyring.Get(service, v.id)
+	if err != nil {
+		return nil, locked
+	}
+	key, err := b64.DecodeString(s)
+	if err != nil || len(key) != 32 {
+		return nil, locked
+	}
+	return key, nil
+}
+func (v *Vault) read(key []byte) (State, int, error) {
+	var data []byte
+	var rev int
+	var s State
+	if err := v.db.QueryRow("SELECT data,rev FROM vault").Scan(&data, &rev); err != nil {
+		return s, 0, err
+	}
+	raw, err := unseal(key, data, "state:"+v.id)
+	if err != nil {
+		return s, 0, err
+	}
+	defer clear(raw)
+	err = json.Unmarshal(raw, &s)
+	return s, rev, err
+}
+func (v *Vault) change(key []byte, fn func(*State) error) error {
+	for i := 0; i < 5; i++ {
+		s, r, err := v.read(key)
+		if err != nil {
+			return err
+		}
+		if err = fn(&s); err != nil {
+			return err
+		}
+		raw, err := json.Marshal(s)
+		if err != nil {
+			return err
+		}
+		result, err := v.db.Exec("UPDATE vault SET data=?,rev=rev+1 WHERE rev=?", seal(key, raw, "state:"+v.id), r)
+		clear(raw)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 1 {
+			return nil
+		}
+	}
+	return errors.New("concurrent modification, retry")
+}
+func (s *State) group(name string) error {
+	if !validName.MatchString(name) {
+		return invalid
+	}
+	for _, g := range s.Groups {
+		if g == name {
+			return nil
+		}
+	}
+	s.Groups = append(s.Groups, name)
+	return nil
+}
+func (s *State) put(c Credential, fields map[string]string, keys []byte, replace bool) error {
+	if !validName.MatchString(c.Name) {
+		return invalid
+	}
+	prev, exists := s.Items[c.Name]
+	if exists != replace {
+		return errors.New("credential already exists or missing for update")
+	}
+	if exists && prev.Mode != c.Mode {
+		return errors.New("mode is immutable; delete and re-enter")
+	}
+	if c.Mode != "manual" && c.Mode != "managed" {
+		return errors.New("mode must be manual or managed")
+	}
+	if c.Group == "" {
+		c.Group = "default"
+	}
+	if err := s.group(c.Group); err != nil {
+		return err
+	}
+	if len(fields) == 0 {
+		return errors.New("at least one field is required")
+	}
+	c.Fields = nil
+	for k, v := range fields {
+		if !fieldName.MatchString(k) || v == "" {
+			return errors.New("invalid or empty field")
+		}
+		c.Fields = append(c.Fields, k)
+	}
+	sort.Strings(c.Fields)
+	c.Updated = time.Now().UTC().Format(time.RFC3339Nano)
+	key := keys[:32]
+	if c.Mode == "manual" {
+		key = keys[32:]
+	}
+	data, _ := json.Marshal(fields)
+	defer clear(data)
+	s.Items[c.Name] = entry{c, seal(key, data, c.Mode+":"+c.Name)}
+	if exists {
+		s.revoke(c.Name)
+	}
+	s.record("saved", c.Name)
+	return nil
+}
+func (s *State) revoke(name string) {
+	for k, b := range s.Actions {
+		a, err := parse(b.Source)
+		if err != nil || a.Credential == name {
+			b.Approved = ""
+			s.Actions[k] = b
+		}
+	}
+}
+func (s *State) fields(name, mode string, key []byte) (map[string]string, error) {
+	e, ok := s.Items[name]
+	if !ok || e.Disabled || e.Mode != mode {
+		return nil, fmt.Errorf("expected enabled %s credential", mode)
+	}
+	raw, err := unseal(key, e.Sealed, mode+":"+name)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(raw)
+	var m map[string]string
+	err = json.Unmarshal(raw, &m)
+	return m, err
+}
+func home() string {
+	if p := os.Getenv("KEYPER_HOME"); p != "" {
+		return p
+	}
+	h, err := os.UserHomeDir()
+	if err != nil || strings.TrimSpace(h) == "" {
+		panic("home directory unavailable")
+	}
+	return filepath.Join(h, ".fine-keyper")
+}

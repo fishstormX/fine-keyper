@@ -1,0 +1,331 @@
+package main
+
+import (
+	"bytes"
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+
+	"path/filepath"
+
+	"context"
+	"os/signal"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed web/dist/* providers/*.yaml
+var files embed.FS
+
+type Job struct {
+	Op       string            `json:"op"`
+	Name     string            `json:"name"`
+	Item     Credential        `json:"item"`
+	Values   map[string]string `json:"values"`
+	Source   string            `json:"source"`
+	Digest   string            `json:"digest"`
+	Password string            `json:"password,omitempty"`
+}
+
+func (v *Vault) admin(j Job, keys []byte) (any, error) {
+	var result any = map[string]bool{"ok": true}
+	err := v.change(keys[:32], func(s *State) error {
+		switch j.Op {
+		case "add", "update":
+			return s.put(j.Item, j.Values, keys, j.Op == "update")
+		case "get":
+			m, err := s.fields(j.Name, "manual", keys[32:])
+			if err != nil {
+				return err
+			}
+			result = m
+		case "group":
+			if err := s.group(j.Name); err != nil {
+				return err
+			}
+		case "delete", "enable", "disable":
+			e, ok := s.Items[j.Name]
+			if !ok {
+				return errors.New("unknown credential")
+			}
+			if j.Op == "delete" {
+				delete(s.Items, j.Name)
+				s.revoke(j.Name)
+			} else {
+				e.Disabled = j.Op == "disable"
+				s.Items[j.Name] = e
+			}
+		case "action.save", "action.approve", "action.disable", "action.delete":
+			return s.action(strings.TrimPrefix(j.Op, "action."), j.Name, j.Source, j.Digest)
+		default:
+			return errors.New("unsupported operation")
+		}
+		s.record(j.Op, j.Name)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+func (v *Vault) use(j Job, key []byte) (any, error) {
+	if v.isLocked() {
+		return nil, locked
+	}
+	if j.Op == "run" {
+		return v.run(key, j.Name, j.Values)
+	}
+	s, _, err := v.read(key)
+	if err != nil {
+		return nil, err
+	}
+	switch j.Op {
+	case "list":
+		return s.catalog(v.system), nil
+	case "review":
+		b, ok := s.Actions[j.Name]
+		if !ok {
+			return nil, errAction
+		}
+		a, err := parse(b.Source)
+		if err != nil {
+			return nil, err
+		}
+		hash, err := fingerprint(a, b.Source)
+		return map[string]string{"source": b.Source, "digest": hash, "type": a.Type}, err
+	}
+	return nil, errors.New("unsupported operation")
+}
+
+type endpoint struct {
+	Addr, Token string
+	PID         int
+}
+type serviceHost struct {
+	v       *Vault
+	ep      endpoint
+	mu      sync.Mutex
+	key     []byte
+	browser string
+}
+
+func (h *serviceHost) active() []byte { h.mu.Lock(); defer h.mu.Unlock(); return bytes.Clone(h.key) }
+func (h *serviceHost) unlock(password string) (string, error) {
+	keys, err := h.v.auth(password)
+	if err != nil {
+		return "", err
+	}
+	defer clear(keys)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, err = h.v.db.Exec("UPDATE vault SET locked=0"); err != nil {
+		return "", err
+	}
+	clear(h.key)
+	h.key = bytes.Clone(keys[:32])
+	h.browser = b64.EncodeToString(random(32))
+	return h.browser, nil
+}
+func (h *serviceHost) lock() error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	clear(h.key)
+	h.key = nil
+	h.browser = ""
+	_, err := h.v.db.Exec("UPDATE vault SET locked=1")
+	return err
+}
+func equal(x, y string) bool { return x != "" && subtle.ConstantTimeCompare([]byte(x), []byte(y)) == 1 }
+func (h *serviceHost) api(j Job, auth string) (any, error) {
+	if j.Op == "login" {
+		token, err := h.unlock(j.Password)
+		if err != nil {
+			time.Sleep(400 * time.Millisecond)
+			return nil, err
+		}
+		return map[string]string{"token": token}, nil
+	}
+	h.mu.Lock()
+	ui := equal(h.browser, auth)
+	h.mu.Unlock()
+	if !ui && !equal(h.ep.Token, auth) {
+		return nil, errors.New("authentication required")
+	}
+	if j.Op == "lock" {
+		return nil, h.lock()
+	}
+	key := h.active()
+	defer clear(key)
+	if len(key) != 32 || h.v.isLocked() {
+		return nil, locked
+	}
+	if j.Op == "list" || j.Op == "run" || ui && j.Op == "review" {
+		return h.v.use(j, key)
+	}
+	if !ui {
+		return nil, errors.New("management requires local sign-in")
+	}
+	if j.Op == "templates" {
+		return templates(), nil
+	}
+	keys, err := h.v.auth(j.Password)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(keys)
+	return h.v.admin(j, keys)
+}
+func templates() map[string]string {
+	out := map[string]string{}
+	entries, _ := files.ReadDir("providers")
+	for _, e := range entries {
+		b, _ := files.ReadFile("providers/" + e.Name())
+		out[strings.TrimSuffix(e.Name(), ".yaml")] = string(b)
+	}
+	return out
+}
+func (h *serviceHost) handler() http.Handler {
+	web, _ := fs.Sub(files, "web/dist")
+	static := http.FileServer(http.FS(web))
+	gate := make(chan struct{}, 4)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'")
+		if r.Host != h.ep.Addr || r.Header.Get("Origin") != "" && r.Header.Get("Origin") != "http://"+h.ep.Addr {
+			http.Error(w, "forbidden", 403)
+			return
+		}
+		if r.URL.Path != "/api" {
+			static.ServeHTTP(w, r)
+			return
+		}
+		if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		select {
+		case gate <- struct{}{}:
+			defer func() { <-gate }()
+		default:
+			http.Error(w, "busy", 429)
+			return
+		}
+		var j Job
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&j) != nil {
+			http.Error(w, "invalid JSON", 400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		data, err := h.api(j, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		if err != nil {
+			w.WriteHeader(400)
+			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+			return
+		}
+		json.NewEncoder(w).Encode(data)
+	})
+}
+func (v *Vault) endpoint() string { return filepath.Join(v.dir, "session.json") }
+func (v *Vault) running() (endpoint, bool) {
+	var e endpoint
+	b, err := os.ReadFile(v.endpoint())
+	if err != nil || json.Unmarshal(b, &e) != nil || !loopbackAddress(e.Addr) {
+		return e, false
+	}
+	c, err := net.DialTimeout("tcp", e.Addr, 300*time.Millisecond)
+	if err != nil {
+		return e, false
+	}
+	c.Close()
+	return e, true
+}
+func loopbackAddress(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	n, numErr := strconv.ParseUint(port, 10, 16)
+	return err == nil && host == "127.0.0.1" && numErr == nil && n > 0
+}
+func (v *Vault) serve(password string) error {
+	if e, ok := v.running(); ok {
+		return fmt.Errorf("Keyper already running at http://%s; sign in there or stop it first", e.Addr)
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer l.Close()
+	h := &serviceHost{v: v, ep: endpoint{l.Addr().String(), b64.EncodeToString(random(32)), os.Getpid()}}
+	if password != "" {
+		if _, err = h.unlock(password); err != nil {
+			return err
+		}
+	} else {
+		h.key, _ = v.auto()
+	}
+	b, _ := json.Marshal(h.ep)
+	if err = os.WriteFile(v.endpoint(), b, 0600); err != nil {
+		return err
+	}
+	defer os.Remove(v.endpoint())
+	fmt.Printf("Fine Keyper · http://%s\nKeep this terminal open. Ctrl+C stops the local service.\n", h.ep.Addr)
+	srv := http.Server{Handler: h.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	go func() { <-ctx.Done(); _ = srv.Close() }()
+	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+func (v *Vault) local(j Job) (any, error) {
+	if e, ok := v.running(); ok && j.Op != "review" {
+		// CLI RPC never transports a password or accepts administrative writes.
+		if j.Password != "" || j.Op != "list" && j.Op != "run" && j.Op != "lock" {
+			return nil, locked
+		}
+		b, _ := json.Marshal(j)
+		req, _ := http.NewRequest("POST", "http://"+e.Addr+"/api", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+e.Token)
+		req.Header.Set("Content-Type", "application/json")
+		c := http.Client{Timeout: 75 * time.Second, Transport: &http.Transport{}, CheckRedirect: httpClient.CheckRedirect}
+		res, err := c.Do(req)
+		if err != nil {
+			return nil, errors.New("local service unavailable")
+		}
+		defer res.Body.Close()
+		raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode != 200 {
+			var fail struct{ Error string }
+			json.Unmarshal(raw, &fail)
+			if fail.Error == "" {
+				return nil, locked
+			}
+			return nil, errors.New(fail.Error)
+		}
+		var data any
+		err = json.Unmarshal(raw, &data)
+		return data, err
+	}
+	if j.Op == "lock" {
+		_, err := v.db.Exec("UPDATE vault SET locked=1")
+		return nil, err
+	}
+	k, err := v.auto()
+	if err != nil {
+		return nil, err
+	}
+	defer clear(k)
+	return v.use(j, k)
+}

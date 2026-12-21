@@ -1,0 +1,14 @@
+name: hmac.example
+credential: hmac
+type: http
+method: POST
+url: https://example.invalid/hooks
+sign:
+  algorithm: sha256
+  key: token
+  message: "{{input.message}}"
+  encoding: hex
+headers:
+  X-Signature: "{{signature}}"
+json:
+  message: "{{input.message}}"

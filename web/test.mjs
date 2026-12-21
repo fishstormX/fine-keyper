@@ -1,0 +1,139 @@
+import { chromium } from "playwright";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { once } from "node:events";
+import assert from "node:assert/strict";
+
+const dir = mkdtempSync(join(tmpdir(), "keyper-e2e-"));
+const bin = join(dir, process.platform === "win32" ? "keyper.exe" : "keyper");
+const vault = join(dir, "vault");
+const env = { ...process.env, KEYPER_HOME: vault };
+const pw = "keyper-demo-only-2026";
+const fake = "fictional-credential-for-e2e";
+const cli = (...args) => execFileSync(bin, args, { env, encoding: "utf8" });
+let browser, service;
+try {
+  execFileSync(
+    "go",
+    ["test", "-count=1", "-run", "^TestCreateBrowserFixture$", "."],
+    { env: { ...env, KEYPER_NEW_TEST_DIR: vault } },
+  );
+  execFileSync("go", ["build", "-o", bin, "."]);
+  service = spawn(bin, ["ui"], { env, stdio: ["ignore", "pipe", "inherit"] });
+  const address = await Promise.race([
+    once(service.stdout, "data").then(
+      ([x]) => x.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0],
+    ),
+    once(service, "exit").then(() => {
+      throw Error("server failed");
+    }),
+  ]);
+  browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || undefined,
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1240, height: 810 },
+  });
+  page.setDefaultTimeout(6500);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const click = async (name) => button(name).first().click();
+  const field = (name, value) =>
+    page.locator('[name="' + name + '"]').fill(value);
+  const dialog = page.getByRole("dialog");
+  const confirm = async (name) => {
+    await field("password", pw);
+    await dialog.getByRole("button", { name, exact: true }).click();
+  };
+  await page.goto(address);
+  await field("password", pw);
+  await click("Unlock");
+  const add = async (name, mode, desc, tags) => {
+    await click("Add credential");
+    await field("name", name);
+    await page.locator("[name=mode]").selectOption(mode);
+    await field("description", desc);
+    await field("tags", tags);
+    await field("value0", fake);
+    await confirm("Add credential");
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await add(
+    "github",
+    "managed",
+    "Read pull requests and project activity",
+    "work,api",
+  );
+  await add(
+    "design-library",
+    "manual",
+    "Access the design asset library",
+    "design",
+  );
+  await add(
+    "cloud-staging",
+    "managed",
+    "Sign requests to the staging gateway",
+    "ops,staging",
+  );
+  await add(
+    "openai",
+    "managed",
+    "List available models for the team",
+    "ai,team",
+  );
+  assert.equal(await button("Reveal").count(), 1);
+  assert(!cli("list", "--json").includes(fake));
+  assert(
+    !(await page
+      .locator("body")
+      .innerText()
+      .then((s) => s.includes(fake))),
+  );
+  if (process.argv.includes("--screenshots")) {
+    mkdirSync("docs/images", { recursive: true });
+    await page.screenshot({ path: "docs/images/credentials.png" });
+  }
+  await click("Reveal");
+  await confirm("Reveal manual credential");
+  await page.getByText(fake, { exact: false }).waitFor();
+  await click("Close");
+  await page.locator("nav button").nth(3).click();
+  await page
+    .locator("article")
+    .filter({ hasText: "api.github.com" })
+    .first()
+    .getByRole("button")
+    .click();
+  await confirm("Save action draft");
+  await dialog.waitFor({ state: "hidden" });
+  await page.locator("nav button").nth(2).click();
+  await click("Review");
+  await confirm("Review and approve");
+  await page.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(
+    JSON.parse(cli("action", "list", "--json"))["github.example"].approved,
+    true,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("中文");
+  await click("Theme");
+  assert(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await click("锁定");
+  await page.getByText("解锁保险箱").waitFor();
+  assert.throws(() => cli("list", "--json"));
+  console.log("Dashboard and CLI integration passed");
+} finally {
+  await browser?.close();
+  if (service && service.exitCode == null) {
+    const done = once(service, "exit");
+    service.kill();
+    await done;
+  }
+  rmSync(dir, { recursive: true, force: true, maxRetries: 4 });
+}

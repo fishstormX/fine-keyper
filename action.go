@@ -1,0 +1,436 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Action struct {
+	Name       string
+	Credential string
+	Type       string
+	Method     string
+	URL        string
+	Headers    map[string]string
+	Query      map[string]string
+	Form       map[string]string
+	JSON       map[string]string
+	Basic      []string
+	Sign       *Signature
+	Output     []string
+	Script     string
+	Program    string
+	Args       []string
+	Env        map[string]string
+	Stdin      string
+}
+type Signature struct {
+	Algorithm string
+	Key       string
+	Message   string
+	Encoding  string
+}
+
+var token = regexp.MustCompile(`\{\{(secret|input)\.([A-Za-z][A-Za-z0-9_]*)\}\}`)
+var headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
+var errAction = errors.New("invalid action: check YAML and required fields")
+var errInput = errors.New("missing input, secret field or invalid template")
+var errOutput = errors.New("output withheld: sensitive data or unsupported response")
+
+const maxOutput = 2 << 20
+
+func parse(source string) (Action, error) {
+	var a Action
+	if len(source) > 256<<10 || strings.ContainsAny(source, "\x1b\u202e\u202d\u2066\u2067\u2068\u2069") {
+		return a, errAction
+	}
+	d := yaml.NewDecoder(strings.NewReader(source))
+	d.KnownFields(true)
+	if d.Decode(&a) != nil || d.Decode(new(any)) != io.EOF || !validName.MatchString(a.Name) || !validName.MatchString(a.Credential) {
+		return a, errAction
+	}
+	if a.Type == "command" {
+		if !filepath.IsAbs(a.Program) || len(a.Env) == 0 && a.Stdin == "" || a.Script != "" {
+			return a, errAction
+		}
+		for k := range a.Env {
+			if !fieldName.MatchString(k) {
+				return a, errAction
+			}
+		}
+		for _, v := range a.Args {
+			if strings.Contains(v, "{{") {
+				return a, errAction
+			}
+		}
+		return a, nil
+	}
+	if a.Type != "http" && a.Type != "python" || a.Type == "python" && a.Script == "" || a.Type == "http" && a.Script != "" {
+		return a, errAction
+	}
+	if a.Method == "" {
+		a.Method = "GET"
+	}
+	switch a.Method {
+	case "GET", "POST", "PUT", "PATCH", "DELETE":
+	default:
+		return a, errAction
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || strings.Contains(a.URL, "{{secret.") || strings.Contains(u.Host, "{") {
+		return a, errors.New("use a fixed HTTPS origin and a separate query map")
+	}
+	if len(a.Basic) != 0 && len(a.Basic) != 2 || len(a.Form) > 0 && len(a.JSON) > 0 {
+		return a, errAction
+	}
+	for k := range a.Headers {
+		if !headerName.MatchString(k) {
+			return a, errAction
+		}
+		switch strings.ToLower(k) {
+		case "host", "content-length", "transfer-encoding", "proxy-authorization", "connection", "upgrade", "trailer":
+			return a, errAction
+		}
+	}
+	if sig := a.Sign; sig != nil {
+		if sig.Algorithm != "sha256" && sig.Algorithm != "sha512" || !fieldName.MatchString(sig.Key) || strings.Contains(sig.Message, "{{secret.") || sig.Encoding != "" && sig.Encoding != "hex" && sig.Encoding != "base64" {
+			return a, errAction
+		}
+	}
+	return a, nil
+}
+func fingerprint(a Action, source string) (string, error) {
+	h := sha256.New()
+	io.WriteString(h, source)
+	if a.Type == "command" || a.Type == "python" {
+		executable := a.Program
+		if a.Type == "python" {
+			executable = pythonPath()
+			if executable == "" {
+				return "", errors.New("install Python 3 before approval")
+			}
+			io.WriteString(h, sdk)
+		}
+		io.WriteString(h, "\x00"+executable+"\x00")
+		f, err := os.Open(executable)
+		if err != nil {
+			return "", errors.New("approved executable unavailable")
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil || !st.Mode().IsRegular() {
+			return "", errAction
+		}
+		if _, err := io.Copy(h, f); err != nil {
+			return "", errAction
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+func (s *State) action(op, name, source, digest string) error {
+	b, ok := s.Actions[name]
+	switch op {
+	case "save":
+		a, err := parse(source)
+		if err != nil {
+			return err
+		}
+		if a.Name != name {
+			return errAction
+		}
+		s.Actions[name] = Binding{Source: source}
+	case "approve":
+		if !ok {
+			return errAction
+		}
+		a, err := parse(b.Source)
+		if err != nil {
+			return err
+		}
+		c, ok := s.Items[a.Credential]
+		if !ok || c.Mode != "managed" || c.Disabled {
+			return errors.New("bind an enabled managed credential first")
+		}
+		sum, err := fingerprint(a, b.Source)
+		if err != nil {
+			return err
+		}
+		if sum != digest {
+			return errors.New("action changed; review again")
+		}
+		b.Approved = sum
+		s.Actions[name] = b
+	case "disable":
+		if !ok {
+			return errAction
+		}
+		b.Approved = ""
+		s.Actions[name] = b
+	case "delete":
+		if !ok {
+			return errAction
+		}
+		delete(s.Actions, name)
+	default:
+		return errAction
+	}
+	s.record("action."+op, name)
+	return nil
+}
+
+type render struct {
+	fields, inputs map[string]string
+	signature      string
+	err            error
+}
+
+func (r *render) expand(template string, path bool) string {
+	if strings.Contains(strings.ReplaceAll(token.ReplaceAllString(template, ""), "{{signature}}", ""), "{{") {
+		r.err = errInput
+		return ""
+	}
+	if strings.Contains(template, "{{signature}}") && (r.signature == "" || path) {
+		r.err = errInput
+		return ""
+	}
+	return token.ReplaceAllStringFunc(strings.ReplaceAll(template, "{{signature}}", r.signature), func(t string) string {
+		m := token.FindStringSubmatch(t)
+		v, ok := r.inputs[m[2]]
+		if m[1] == "secret" {
+			v, ok = r.fields[m[2]]
+			if path {
+				ok = false
+			}
+		}
+		if !ok || path && (v == "." || v == ".." || v == "" || strings.ContainsAny(v, "/\\%?#\r\n")) {
+			r.err = errInput
+			return ""
+		}
+		if path {
+			return url.PathEscape(v)
+		}
+		return v
+	})
+}
+func (r *render) sign(sig *Signature) {
+	if sig == nil {
+		return
+	}
+	k, ok := r.fields[sig.Key]
+	if !ok {
+		r.err = errInput
+		return
+	}
+	var alg func() hash.Hash = sha256.New
+	if sig.Algorithm == "sha512" {
+		alg = sha512.New
+	}
+	h := hmac.New(alg, []byte(k))
+	io.WriteString(h, r.expand(sig.Message, false))
+	mac := h.Sum(nil)
+	r.signature = hex.EncodeToString(mac)
+	if sig.Encoding == "base64" {
+		r.signature = base64.StdEncoding.EncodeToString(mac)
+	}
+}
+func (r *render) request(ctx context.Context, a Action) (*http.Request, error) {
+	r.sign(a.Sign)
+	address := r.expand(a.URL, true)
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return nil, errInput
+	}
+	for _, segment := range strings.Split(parsed.Path, "/") {
+		if segment == ".." || segment == "." {
+			return nil, errInput
+		}
+	}
+	vals := func(m map[string]string) url.Values {
+		v := url.Values{}
+		for k, x := range m {
+			v.Set(k, r.expand(x, false))
+		}
+		return v
+	}
+	var body io.Reader
+	var ct string
+	if len(a.Form) > 0 {
+		body = strings.NewReader(vals(a.Form).Encode())
+		ct = "application/x-www-form-urlencoded"
+	}
+	if len(a.JSON) > 0 {
+		j := map[string]string{}
+		for k, v := range a.JSON {
+			j[k] = r.expand(v, false)
+		}
+		b, _ := json.Marshal(j)
+		body = bytes.NewReader(b)
+		ct = "application/json"
+	}
+	req, err := http.NewRequestWithContext(ctx, a.Method, address, body)
+	if err != nil {
+		return nil, errInput
+	}
+	req.URL.RawQuery = vals(a.Query).Encode()
+	if ct != "" {
+		req.Header.Set("Content-Type", ct)
+	}
+	for k, v := range a.Headers {
+		req.Header.Set(k, r.expand(v, false))
+	}
+	if len(a.Basic) == 2 {
+		req.SetBasicAuth(r.expand(a.Basic[0], false), r.expand(a.Basic[1], false))
+	}
+	if r.err != nil {
+		return nil, r.err
+	}
+	return req, nil
+}
+
+// Do not inherit proxy variables or follow redirects with an authenticated request.
+var httpClient = &http.Client{Timeout: 25 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}, MaxResponseHeaderBytes: 65536, DisableKeepAlives: true},
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+func guarded(data []byte, fields map[string]string) error {
+	if len(data) > maxOutput {
+		return errOutput
+	}
+	for _, v := range fields {
+		q, _ := json.Marshal(v)
+		for _, s := range []string{v, string(q[1 : len(q)-1]), url.QueryEscape(v), url.PathEscape(v), base64.StdEncoding.EncodeToString([]byte(v)), b64.EncodeToString([]byte(v))} {
+			if len(s) > 0 && bytes.Contains(data, []byte(s)) {
+				return errOutput
+			}
+		}
+	}
+	return nil
+}
+func call(ctx context.Context, a Action, fields, inputs map[string]string) (any, error) {
+	r := render{fields: fields, inputs: inputs}
+	req, err := r.request(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	res, err := httpClient.Do(req)
+	if err != nil {
+		return nil, errors.New("HTTP request failed")
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, fmt.Errorf("upstream HTTP %d", res.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxOutput+1))
+	if err != nil || len(data) > maxOutput {
+		return nil, errOutput
+	}
+	var out any
+	if len(data) > 0 && json.Unmarshal(data, &out) != nil {
+		out = string(data)
+	}
+	if len(a.Output) > 0 {
+		project := func(v any) (map[string]any, error) {
+			m, ok := v.(map[string]any)
+			if !ok {
+				return nil, errOutput
+			}
+			o := map[string]any{}
+			for _, k := range a.Output {
+				if y, ok := m[k]; ok {
+					o[k] = y
+				}
+			}
+			return o, nil
+		}
+		if l, ok := out.([]any); ok {
+			for i, x := range l {
+				l[i], err = project(x)
+				if err != nil {
+					return nil, err
+				}
+			}
+		} else {
+			out, err = project(out)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	safe, _ := json.Marshal(out)
+	if err := guarded(safe, fields); err != nil {
+		return nil, err
+	}
+	if len(a.Basic) == 2 && bytes.Contains(safe, []byte(strings.TrimPrefix(req.Header.Get("Authorization"), "Basic "))) {
+		return nil, errOutput
+	}
+	return out, nil
+}
+func (v *Vault) run(key []byte, name string, inputs map[string]string) (any, error) {
+	if v.isLocked() {
+		return nil, locked
+	}
+	s, _, err := v.read(key)
+	if err != nil {
+		return nil, err
+	}
+	b, ok := s.Actions[name]
+	if !ok || b.Approved == "" {
+		return nil, errors.New("action not approved")
+	}
+	a, err := parse(b.Source)
+	if err != nil {
+		return nil, err
+	}
+	sum, err := fingerprint(a, b.Source)
+	if err != nil || sum != b.Approved {
+		return nil, errors.New("action changed; approve again")
+	}
+	fields, err := s.fields(a.Credential, "managed", key)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	var out any
+	switch a.Type {
+	case "http":
+		out, err = call(ctx, a, fields, inputs)
+	case "python":
+		out, err = python(ctx, a, fields, inputs)
+	case "command":
+		out, err = command(ctx, a, fields, inputs)
+	}
+	if err == nil {
+		buf, _ := json.Marshal(out)
+		err = guarded(buf, fields)
+	}
+	status := "run.ok"
+	if err != nil {
+		status = "run.failed"
+		out = nil
+	}
+	logErr := v.change(key, func(s *State) error { s.record(status, name); return nil })
+	if err == nil && logErr != nil {
+		return nil, errors.New("action completed but audit failed; do not repeat blindly")
+	}
+	return out, err
+}

@@ -1,0 +1,11 @@
+/keyper
+/fkeyper
+/*.exe
+*.db*
+*.log
+.env*
+node_modules/
+__pycache__/
+.venv/
+.DS_Store
+coverage.out
