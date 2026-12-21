@@ -150,7 +150,8 @@ func cli(a []string) (any, error) {
 	switch op {
 	case "doctor":
 		_, on := v.running()
-		return map[string]any{"product": "fine-keyper", "version": version, "platform": runtime.GOOS, "initialized": v.id != "", "keyring_configured": v.system, "locked": v.isLocked() || !v.system && !on, "service": on, "python": pythonPath(), "skills": skillStatus()}, nil
+		ready, err := v.local(Job{Op: "ready"})
+		return map[string]any{"product": "fine-keyper", "version": version, "platform": runtime.GOOS, "initialized": v.id != "", "keyring_configured": v.system, "locked": err != nil || ready != true, "service": on, "python": pythonPath(), "skills": skillStatus()}, nil
 	case "init":
 		if v.id != "" {
 			return nil, errors.New("vault already exists")

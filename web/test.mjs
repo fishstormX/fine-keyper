@@ -47,8 +47,12 @@ try {
     await dialog.getByRole("button", { name, exact: true }).click();
   };
   await page.goto(address);
+  const isLocked = () => JSON.parse(cli("doctor", "--json")).locked;
+  assert.equal(isLocked(), true);
   await field("password", pw);
   await click("Unlock");
+  await button("Add credential").first().waitFor();
+  assert.equal(isLocked(), false);
   const add = async (name, mode, desc, tags) => {
     await click("Add credential");
     await field("name", name);
@@ -126,6 +130,7 @@ try {
   );
   await click("锁定");
   await page.getByText("解锁保险箱").waitFor();
+  assert.equal(isLocked(), true);
   assert.throws(() => cli("list", "--json"));
   console.log("Dashboard and CLI integration passed");
 } finally {

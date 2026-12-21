@@ -86,6 +86,33 @@ func TestVault(t *testing.T) {
 		t.Fatal("tamper not detected")
 	}
 }
+func TestMissingKeyring(t *testing.T) {
+	keyring.MockInitWithError(keyring.ErrUnsupportedPlatform)
+	t.Cleanup(keyring.MockInit)
+	dir := t.TempDir()
+	t.Setenv("KEYPER_HOME", dir)
+	v, err := openVault(dir)
+	must(t, err)
+	defer v.db.Close()
+	must(t, v.init(pass, false))
+	if v.system {
+		t.Fatal("configured an unavailable keyring")
+	}
+	status, err := cli([]string{"doctor"})
+	must(t, err)
+	if status.(map[string]any)["locked"] != true {
+		t.Fatal("missing keyring should require manual unlock")
+	}
+	h := serviceHost{v: v, ep: endpoint{Token: "local"}}
+	_, err = h.unlock(pass)
+	must(t, err)
+	ready, err := h.api(Job{Op: "ready"}, "local")
+	must(t, err)
+	if ready != true {
+		t.Fatal("manual unlock failed")
+	}
+	must(t, h.lock())
+}
 func TestRendering(t *testing.T) {
 	for n, b := range templates() {
 		if _, err := parse(b); err != nil {

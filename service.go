@@ -80,6 +80,9 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 	if v.isLocked() {
 		return nil, locked
 	}
+	if j.Op == "ready" {
+		return len(key) == 32, nil
+	}
 	if j.Op == "run" {
 		return v.run(key, j.Name, j.Values)
 	}
@@ -167,7 +170,7 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	if len(key) != 32 || h.v.isLocked() {
 		return nil, locked
 	}
-	if j.Op == "list" || j.Op == "run" || ui && j.Op == "review" {
+	if j.Op == "ready" || j.Op == "list" || j.Op == "run" || ui && j.Op == "review" {
 		return h.v.use(j, key)
 	}
 	if !ui {
@@ -292,7 +295,7 @@ func (v *Vault) serve(password string) error {
 func (v *Vault) local(j Job) (any, error) {
 	if e, ok := v.running(); ok && j.Op != "review" {
 		// CLI RPC never transports a password or accepts administrative writes.
-		if j.Password != "" || j.Op != "list" && j.Op != "run" && j.Op != "lock" {
+		if j.Password != "" || j.Op != "ready" && j.Op != "list" && j.Op != "run" && j.Op != "lock" {
 			return nil, locked
 		}
 		b, _ := json.Marshal(j)
