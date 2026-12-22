@@ -66,6 +66,7 @@ func (v *Vault) admin(j Job, keys []byte) (any, error) {
 				s.revoke(j.Name)
 			} else {
 				e.Disabled = j.Op == "disable"
+				e.Updated = time.Now().UTC().Format(time.RFC3339Nano)
 				s.Items[j.Name] = e
 				if e.Disabled {
 					s.revoke(j.Name)
@@ -337,7 +338,7 @@ func (v *Vault) serve(password string) error {
 }
 func (v *Vault) local(j Job) (any, error) {
 	data, err := v.dispatch(j)
-	if j.Op == "action.request" && err != nil && err.Error() == locked.Error() {
+	if j.Op == "action.request" && errors.Is(err, locked) {
 		return v.enqueue(j.Source)
 	}
 	return data, err
@@ -365,7 +366,7 @@ func (v *Vault) dispatch(j Job) (any, error) {
 		if res.StatusCode != 200 {
 			var fail struct{ Error string }
 			json.Unmarshal(raw, &fail)
-			if fail.Error == "" {
+			if fail.Error == "" || fail.Error == locked.Error() {
 				return nil, locked
 			}
 			return nil, errors.New(fail.Error)

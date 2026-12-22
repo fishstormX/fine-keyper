@@ -133,6 +133,19 @@ func TestPolicyRequests(t *testing.T) {
 	_, err = v.admin(Job{Op: "policy.add", Policy: p}, k)
 	must(t, err)
 	d := request(demoSource("auto", ts.URL), "approved")
+	snapshot, _, err := v.read(k[:32])
+	must(t, err)
+	grant := snapshot.Actions["auto"]
+	if grant.Approved == d.Digest || snapshot.catalog(true).Actions["auto"].Approved != d.Digest {
+		t.Fatal("legacy client could accept policy grant directly")
+	}
+	grant.Rule = ""
+	if snapshot.approved("auto", grant) {
+		t.Fatal("grant survived lost policy reference")
+	}
+	if request(demoSource("auto", ts.URL), "approved") != d {
+		t.Fatal("duplicate request changed decision")
+	}
 	if d.Rule != p.Name {
 		t.Fatal("missing approval rule")
 	}
@@ -195,6 +208,9 @@ func TestPolicyRequests(t *testing.T) {
 	for _, op := range []string{"disable", "enable"} {
 		_, err = v.admin(Job{Op: op, Name: "managed"}, k)
 		must(t, err)
+	}
+	if _, err = h.api(Job{Op: "action.approve", Name: "first", Digest: r.Digest, Updated: r.Updated}, ui); err == nil {
+		t.Fatal("stale review survived credential disable")
 	}
 	for _, name := range []string{"first", "second"} {
 		if _, err = v.run(k[:32], name, nil); err == nil {

@@ -88,6 +88,8 @@ func (s *State) catalog(system bool) Catalog {
 	for name, b := range s.Actions {
 		if !s.approved(name, b) {
 			b.Approved, b.Rule = "", ""
+		} else {
+			b.Approved = b.digest()
 		}
 		c.Actions[name] = b
 	}

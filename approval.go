@@ -87,6 +87,17 @@ func (s *State) review(name, source string) (Review, error) {
 	return r, err
 }
 
+// Keep policy grants distinguishable from legacy bare digests even if an
+// older client drops the rule metadata when rewriting the catalog.
+func policyGrant(rule, digest string) string { return "policy:" + rule + ":" + digest }
+
+func (b Binding) digest() string {
+	if b.Rule == "" {
+		return b.Approved
+	}
+	return strings.TrimPrefix(b.Approved, policyGrant(b.Rule, ""))
+}
+
 func (s *State) approved(name string, b Binding) bool {
 	if b.Approved == "" {
 		return false
@@ -97,12 +108,12 @@ func (s *State) approved(name string, b Binding) bool {
 	}
 	if b.Rule != "" {
 		p, ok := s.Policies[b.Rule]
-		if !ok || !p.matches(a) {
+		if !ok || p.Name != b.Rule || !p.matches(a) || !strings.HasPrefix(b.Approved, policyGrant(b.Rule, "")) {
 			return false
 		}
 	}
 	fp, err := fingerprint(a, b.Source)
-	return err == nil && fp == b.Approved
+	return err == nil && fp == b.digest()
 }
 
 func (s *State) approve(j Job) error {
@@ -178,7 +189,7 @@ func (p Policy) matches(a Action) bool {
 		return false
 	}
 	u, err := url.Parse(a.URL)
-	if err != nil || !strings.EqualFold(u.Host, p.Host) || (p.Path != "" && (u.Path != p.Path || u.RawPath != "")) {
+	if err != nil || len(u.Host) != len(p.Host) || !strings.EqualFold(u.Host, p.Host) || (p.Path != "" && (u.Path != p.Path || u.RawPath != "")) {
 		return false
 	}
 	expected := "{{secret." + p.Field + "}}"
@@ -258,7 +269,7 @@ func (s *State) request(a Action, source string) (Decision, error) {
 			return d, fmt.Errorf("action %s already exists; choose another name", a.Name)
 		}
 		if s.approved(a.Name, old) {
-			d.Status, d.Rule, d.Digest = "approved", old.Rule, old.Approved
+			d.Status, d.Rule, d.Digest = "approved", old.Rule, old.digest()
 		}
 		return d, nil
 	}
@@ -275,7 +286,7 @@ func (s *State) request(a Action, source string) (Decision, error) {
 			if err != nil {
 				return d, err
 			}
-			b.Approved, b.Rule, b.Requested = fp, d.Rule, false
+			b.Approved, b.Rule, b.Requested = policyGrant(d.Rule, fp), d.Rule, false
 			d.Digest, d.Status = fp, "approved"
 			event = "action.approved.policy"
 		}
