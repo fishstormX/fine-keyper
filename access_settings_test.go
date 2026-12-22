@@ -125,6 +125,10 @@ func TestDashboardPythonParts(t *testing.T) {
 	if _, err = h.api(save, h.browser); err == nil {
 		t.Fatal("ambiguous script")
 	}
+	p = splitAction(source + "# template note\n")
+	if p.Script == nil || *p.Script != code || !strings.Contains(p.Source, "# template note") {
+		t.Fatal("lost template comments")
+	}
 	p = splitAction(templates()["python"])
 	if p.Script == nil || !strings.Contains(*p.Script, "def main") || strings.Contains(p.Source, "script:") {
 		t.Fatal("inline template did not split")

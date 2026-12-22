@@ -42,6 +42,14 @@ func splitAction(source string) actionParts {
 		if key.Line < 1 || key.Line > end || end > len(lines) {
 			return original
 		}
+		// A top-level comment following a block scalar belongs to the
+		// template. Preserve it even when script is the last field.
+		for j := key.Line; j < end; j++ {
+			if strings.HasPrefix(lines[j], "#") {
+				end = j
+				break
+			}
+		}
 		meta := strings.Join(lines[:key.Line-1], "") + strings.Join(lines[end:], "")
 		// Strip only the separator added by composeAction so that another
 		// edit of a two-file import produces the same bytes.

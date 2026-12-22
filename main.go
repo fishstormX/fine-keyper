@@ -45,6 +45,7 @@ func usageText() string {
   keyper skill install|status|uninstall [--all | --agent NAME]
 ` + strings.Join([]string{
 		tr("Use --owner with the vault password for local management. Delegated reviewers use approvals list --reviewer."),
+		tr("Manage users and roles in keyper ui → Settings → Access & approvals."),
 		tr("Select a role with --role NAME and an OS-authenticated service with --socket PATH."),
 		tr("Use --wait [--timeout SECONDS] to wait for approval. Resume a run with --ticket ID."),
 		tr("Eligible HTTPS requests prompt immediately on the owner desktop. No watcher required."),

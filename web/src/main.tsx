@@ -28,6 +28,7 @@ import {
   translate,
 } from "./i18n";
 import "./style.css";
+import { AccessSettings } from "./AccessSettings";
 
 type Item = {
   name: string;
@@ -63,6 +64,7 @@ type Form = {
   name: string;
   item?: Item;
   source?: string;
+  script?: string;
   digest?: string;
   updated?: string;
   problem?: string;
@@ -126,6 +128,7 @@ function App() {
     [err, error] = useState(""),
     [busy, wait] = useState(false),
     [result, show] = useState("");
+  const [dirtyAccess, setDirtyAccess] = useState(false);
   const [fields, keys] = useState<string[]>(["token"]);
   function close() {
     modal(undefined);
@@ -272,6 +275,7 @@ function App() {
       }
       if (op === "action.save") {
         body.source = f.source;
+        body.script = f.script;
         body.name = "";
       }
       if (op === "action.approve") {
@@ -347,7 +351,16 @@ function App() {
     item?: Item,
     source?: string,
   ) => (
-    <button disabled={busy} onClick={() => open({ op, name, item, source })}>
+    <button
+      disabled={busy}
+      onClick={() => {
+        if (op === "action.save" && source) {
+          void perform(async () =>
+            open({ op, name, ...(await request("action.parts", { source })) }),
+          );
+        } else open({ op, name, item, source });
+      }}
+    >
       {label}
     </button>
   );
@@ -380,7 +393,14 @@ function App() {
               <button
                 key={i}
                 className={i === page ? "active" : ""}
-                onClick={() => jump(i)}
+                onClick={() => {
+                  if (
+                    i === page ||
+                    !dirtyAccess ||
+                    window.confirm(t("Discard unsaved permission changes?"))
+                  )
+                    jump(i);
+                }}
               >
                 <Icon />
                 {label}
@@ -637,19 +657,28 @@ function App() {
             </article>
           )}
           {page === 6 && (
-            <article>
-              <h3>
-                {v.system
-                  ? t("System keyring configured")
-                  : t("Password unlock")}
-              </h3>
-              <p>
-                {t(
-                  "Lock to suspend automated use. Manual retrieval always requires your password.",
-                )}
-              </p>
-              <div className="buttons">{modes}</div>
-            </article>
+            <>
+              <AccessSettings
+                lang={lang}
+                request={request}
+                onExpired={clear}
+                onSaved={() => void perform(load)}
+                onDirty={setDirtyAccess}
+              />
+              <article>
+                <h3>
+                  {v.system
+                    ? t("System keyring configured")
+                    : t("Password unlock")}
+                </h3>
+                <p>
+                  {t(
+                    "Lock to suspend automated use. Manual retrieval always requires your password.",
+                  )}
+                </p>
+                <div className="buttons">{modes}</div>
+              </article>
+            </>
           )}
         </section>
       </main>
@@ -770,7 +799,23 @@ function App() {
                           if (file.size > 256 * 1024)
                             throw Error("File exceeds 256 KiB");
                           const source = await file.text();
-                          modal({ ...f, source });
+                          const parts = await request("action.parts", {
+                            source,
+                          });
+                          if (
+                            f.script &&
+                            parts.script &&
+                            f.script !== parts.script &&
+                            !window.confirm(
+                              t("Replace the Python code in this draft?"),
+                            )
+                          )
+                            return;
+                          modal({
+                            ...f,
+                            source: parts.source,
+                            script: parts.script ?? f.script,
+                          });
                         });
                     }}
                   />
@@ -780,13 +825,95 @@ function App() {
                     "Use references only. Saving replaces the action with the same YAML name and revokes its approval.",
                   )}
                   <textarea
-                    rows={13}
+                    rows={f.script === undefined ? 13 : 7}
+                    spellCheck={false}
                     name="source"
                     value={f.source || ""}
                     onChange={(e) => modal({ ...f, source: e.target.value })}
                     required
                   />
                 </label>
+                {f.script === undefined ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void perform(async () => {
+                        const parts = await request("action.parts", {
+                          source: f.source || "",
+                        });
+                        modal({
+                          ...f,
+                          source: parts.source,
+                          script: parts.script ?? "",
+                        });
+                      })
+                    }
+                  >
+                    <Plus />
+                    {t("Attach Python script")}
+                  </button>
+                ) : (
+                  <>
+                    <div className="row">
+                      <h3>Python</h3>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            !f.script ||
+                            window.confirm(
+                              t("Remove this script from the draft?"),
+                            )
+                          )
+                            modal({ ...f, script: undefined });
+                        }}
+                      >
+                        {t("Remove")}
+                      </button>
+                    </div>
+                    <p>
+                      {t(
+                        "Use type: python in YAML and omit script. The reviewed copy includes both files.",
+                      )}
+                    </p>
+                    <label>
+                      {t("Open a Python file or paste the code below")}
+                      <input
+                        type="file"
+                        accept=".py"
+                        disabled={busy}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file)
+                            void perform(async () => {
+                              if (file.size > 256 * 1024)
+                                throw Error("File exceeds 256 KiB");
+                              const script = await file.text();
+                              if (
+                                f.script &&
+                                f.script !== script &&
+                                !window.confirm(
+                                  t("Replace the Python code in this draft?"),
+                                )
+                              )
+                                return;
+                              modal({ ...f, script });
+                            });
+                        }}
+                      />
+                      <textarea
+                        name="script"
+                        spellCheck={false}
+                        required
+                        rows={10}
+                        value={f.script}
+                        onChange={(e) =>
+                          modal({ ...f, script: e.target.value })
+                        }
+                      />
+                    </label>
+                  </>
+                )}
               </>
             )}
             {f.op === "action.approve" && (

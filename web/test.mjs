@@ -245,6 +245,108 @@ try {
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
   }
+  await click("New action");
+  const metadata =
+    "name: split.python\ntype: python\ncredential: github\nurl: https://api.github.com/user\n";
+  const script =
+    "from keyper import client\n\ndef main():\n    return client.request()\n";
+  await field("source", metadata);
+  await click("Attach Python script");
+  const py = join(dir, "action.py");
+  writeFileSync(py, script);
+  await page.locator("input[accept='.py']").setInputFiles(py);
+  await page.waitForFunction(() =>
+    document
+      .querySelector("[name=script]")
+      ?.value.includes("return client.request()"),
+  );
+  await sessionClick("Save action draft");
+  await dialog.waitFor({ state: "hidden" });
+  await page
+    .locator("article")
+    .filter({ hasText: "split.python" })
+    .getByRole("button", { name: "Edit" })
+    .click();
+  await page.locator("[name=script]").waitFor();
+  assert.equal(await page.locator("[name=script]").inputValue(), script);
+  assert.equal(await page.locator("[name=source]").inputValue(), metadata);
+  await click("Close");
+
+  await tab("Settings");
+  await page.getByText("Default access", { exact: true }).waitFor();
+  const addSubject = async (type, name) => {
+    await click(type);
+    await field("subject", name);
+    await click("Add");
+    await page.locator(".access-body h3").filter({ hasText: name }).waitFor();
+  };
+  const grant = (op, level) =>
+    page
+      .locator(`[data-operation="${op}"] [data-mode="${level}"]`)
+      .first()
+      .click();
+  await grant("key.delete", "ask");
+  await grant("action.add", "allow");
+  const includeRoot = process.platform !== "win32" && process.getuid() !== 0;
+  if (includeRoot) {
+    await addSubject("Add user", "root");
+    await grant("action.add", "ask");
+    await grant("key.use", "allow");
+    await page.getByLabel("Reviewer", { exact: true }).check();
+  }
+  await addSubject("Add role", "codex");
+  await page
+    .locator(".assignments")
+    .getByRole("button", { name: "self" })
+    .click();
+  await grant("action.add", "ask");
+  await grant("key.use", "ask");
+  await grant("key.delete", "allow");
+  assert.equal(
+    await page
+      .locator("[data-operation='key.delete'] .actual")
+      .getAttribute("data-mode"),
+    "ask",
+  );
+  await page.locator(".subject").filter({ hasText: "self" }).click();
+  await page.getByLabel("Require a role", { exact: true }).check();
+  await click("Review changes");
+  await dialog.getByText("Apply permissions").waitFor();
+  if (includeRoot)
+    await dialog.getByText("root · 0", { exact: true }).waitFor();
+  await field("password", "invalid-test-value");
+  await click("Apply permissions");
+  await dialog.getByRole("alert").waitFor();
+  assert.equal(JSON.parse(cli("permissions", "--json")).configured, false);
+  await confirm("Apply permissions");
+  await page.getByText("Access settings saved").waitFor();
+  const permissions = JSON.parse(
+    cli("--role", "codex", "permissions", "--json"),
+  ).permissions;
+  assert.equal(permissions["key.use"], "ask");
+  assert.equal(permissions["key.delete"], "ask");
+  assert.equal(permissions["action.add"], "ask");
+  assert.equal(permissions["key.read"], "deny");
+  const deletion = JSON.parse(
+    cli("--role", "codex", "delete", "cloud-staging", "--terminal", "--json"),
+  );
+  assert.equal(deletion.status, "pending");
+  assert.ok(deletion.ticket);
+  await tab("Credentials");
+  await tab("Settings");
+  await page.getByText("Configured", { exact: true }).waitFor();
+  await page.locator(".subject").filter({ hasText: "codex" }).click();
+  await grant("key.add", "ask");
+  await grant("key.add", "deny");
+  assert.equal(await button("Review changes").isDisabled(), true);
+  assert.equal(
+    await page
+      .locator("[data-operation='key.use'] [aria-pressed=true]")
+      .getAttribute("data-mode"),
+    "ask",
+  );
+  await page.locator("header .language-picker select").selectOption("zh");
+  await page.getByText("权限与审批", { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [, language] of locales.slice(0, 6)) {
     await page
@@ -260,6 +362,10 @@ try {
   }
   await page.locator("header .language-picker select").selectOption("zh");
   await click("主题");
+  await click("恢复默认");
+  await confirm("恢复默认");
+  await page.getByText("默认权限", { exact: true }).waitFor();
+  assert.equal(JSON.parse(cli("permissions", "--json")).configured, false);
   assert(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
