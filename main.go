@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -17,7 +18,7 @@ import (
 const version = "0.1.0-dev"
 const usage = `Fine Keyper • local credentials and approved actions
   keyper init [--manual]            Create a vault (skip OS keyring with --manual)
-  keyper ui | unlock | lock         Local dashboard / foreground unlock / lock
+  keyper ui | unlock [--socket PATH] | lock         Local dashboard / foreground unlock / lock
   keyper doctor | version           Inspect environment
   keyper add NAME [--mode managed|manual] [--fields token,username]
                   [--group default] [--tags work,api] [--description TEXT]
@@ -34,8 +35,14 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper policy list | disable NAME
   keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
+  keyper access apply FILE.yaml | show | reset
+  keyper permissions [OP] [--role NAME] [--socket PATH]
+  keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
+  keyper approvals status ID | watch [--popup]
   keyper audit list
   keyper skill install|status|uninstall [--all | --agent NAME]
+Select an assigned public role with --role NAME. Use --socket PATH for an OS-authenticated service.
+Use --wait [--timeout SECONDS] for proposals, managed writes and runs. Resume a run with --ticket ID.
 Use --json for structured output. Management requires an interactive terminal.
 Import --approve validates and confirms once. Action test validates without sending. Run executes only approved actions.`
 
@@ -125,6 +132,10 @@ func catalog(v *Vault) (Catalog, error) {
 	return c, err
 }
 func cli(a []string) (any, error) {
+	o, a, err := options(a)
+	if err != nil {
+		return nil, err
+	}
 	op, name := arg(a, 0), arg(a, 1)
 	switch op {
 	case "", "help":
@@ -148,13 +159,26 @@ func cli(a []string) (any, error) {
 		}
 		return nil, errAction
 	}
-	v, err := openVault(home())
-	if err != nil {
-		return nil, err
+	remote := o.socket != "" && op != "unlock" && op != "ui"
+	v := &Vault{remote: true, socket: o.socket, role: o.role, id: "peer"}
+	if !remote {
+		v, err = openVault(home())
+		if err != nil {
+			return nil, err
+		}
+		defer v.db.Close()
+		v.socket, v.role = o.socket, o.role
 	}
-	defer v.db.Close()
+	scoped := remote || o.role != ""
+	if scoped && !slices.Contains([]string{"doctor", "list", "permissions", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
+		return nil, forbidden
+	}
 	switch op {
 	case "doctor":
+		if remote {
+			ready, err := v.local(Job{Op: "ready"})
+			return map[string]any{"product": "fine-keyper", "version": version, "locked": err != nil || ready != true, "service": true}, nil
+		}
 		_, on := v.running()
 		ready, err := v.local(Job{Op: "ready"})
 		return map[string]any{"product": "fine-keyper", "version": version, "platform": runtime.GOOS, "initialized": v.id != "", "keyring_configured": v.system, "locked": err != nil || ready != true, "service": on, "python": pythonPath(), "skills": skillStatus()}, nil
@@ -178,8 +202,28 @@ func cli(a []string) (any, error) {
 	if v.id == "" {
 		return nil, errors.New("run keyper init first")
 	}
+	if data, err, ok := v.delegated(a, o); ok {
+		return data, err
+	}
 	j := Job{Op: op, Name: name}
 	switch op {
+	case "access":
+		return v.configure(a[1:])
+	case "permissions":
+		r, err := v.permissions()
+		if err != nil {
+			return nil, err
+		}
+		if name != "" {
+			mode, ok := r.Permissions[name]
+			if !ok {
+				return nil, errors.New("unknown operation")
+			}
+			r.Permissions = Grants{name: mode}
+		}
+		return r, nil
+	case "approvals":
+		return v.approvals(a[1:])
 	case "ui":
 		return nil, v.serve("")
 	case "unlock":
@@ -199,7 +243,7 @@ func cli(a []string) (any, error) {
 			}
 			j.Values[k] = x
 		}
-		return v.local(j)
+		return v.dispatchCLI(j, o)
 	case "policy":
 		return managePolicy(v, a[1:])
 	case "list", "audit", "action", "group":
@@ -208,9 +252,12 @@ func cli(a []string) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			return v.local(Job{Op: "action.request", Source: job.Source})
+			return v.dispatchCLI(Job{Op: "action.request", Source: job.Source}, o)
 		}
 		if op == "action" && name != "list" && name != "show" && name != "export" {
+			if scoped {
+				return nil, forbidden
+			}
 			return manageAction(v, a[1:])
 		}
 		if op == "group" && name == "create" {

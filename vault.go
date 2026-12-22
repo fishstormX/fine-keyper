@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -31,6 +32,9 @@ var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
 var b64 = base64.RawURLEncoding
 
 type Vault struct {
+	role, socket string
+	remote       bool
+
 	dir           string
 	db            *sql.DB
 	id            string
@@ -58,13 +62,20 @@ type Binding struct {
 	Requested bool   `json:"requested,omitempty"`
 }
 type Record struct {
-	At     string `json:"at"`
-	Event  string `json:"event"`
-	Rule   string `json:"rule,omitempty"`
-	Digest string `json:"digest,omitempty"`
-	Name   string `json:"name"`
+	Operation string `json:"operation,omitempty"`
+	Subject   string `json:"subject,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Reviewer  string `json:"reviewer,omitempty"`
+	Request   string `json:"request,omitempty"`
+	At        string `json:"at"`
+	Event     string `json:"event"`
+	Rule      string `json:"rule,omitempty"`
+	Digest    string `json:"digest,omitempty"`
+	Name      string `json:"name"`
 }
 type State struct {
+	Access       *Access
+	Tickets      map[string]Ticket
 	InboxThrough int64
 	Items        map[string]entry
 	Groups       []string
@@ -258,6 +269,16 @@ func (v *Vault) auto() ([]byte, error) {
 	}
 	return key, nil
 }
+
+// Pre-ACL binaries must fail closed instead of silently discarding
+// permissions on their next state write.
+const accessFormat = "keyper-access-v1:"
+
+func (v *Vault) configured() bool {
+	var prefix []byte
+	return v.db.QueryRow("SELECT substr(data,1,?) FROM vault", len(accessFormat)).Scan(&prefix) != nil || string(prefix) == accessFormat
+}
+
 func (v *Vault) read(key []byte) (State, int, error) {
 	var data []byte
 	var rev int
@@ -265,7 +286,12 @@ func (v *Vault) read(key []byte) (State, int, error) {
 	if err := v.db.QueryRow("SELECT data,rev FROM vault").Scan(&data, &rev); err != nil {
 		return s, 0, err
 	}
-	raw, err := unseal(key, data, "state:"+v.id)
+	label := "state:" + v.id
+	if bytes.HasPrefix(data, []byte(accessFormat)) {
+		data = data[len(accessFormat):]
+		label = accessFormat + label
+	}
+	raw, err := unseal(key, data, label)
 	if err != nil {
 		return s, 0, err
 	}
@@ -286,7 +312,12 @@ func (v *Vault) change(key []byte, fn func(*State) error) error {
 		if err != nil {
 			return err
 		}
-		result, err := v.db.Exec("UPDATE vault SET data=?,rev=rev+1 WHERE rev=?", seal(key, raw, "state:"+v.id), r)
+		prefix := ""
+		if s.Access != nil {
+			prefix = accessFormat
+		}
+		data := append([]byte(prefix), seal(key, raw, prefix+"state:"+v.id)...)
+		result, err := v.db.Exec("UPDATE vault SET data=?,rev=rev+1 WHERE rev=?", data, r)
 		clear(raw)
 		if err != nil {
 			return err

@@ -202,6 +202,7 @@ func (s *State) action(j Job) error {
 		if j.Op == "action.import" && b != j.Previous {
 			return errors.New("action changed during review; nothing imported")
 		}
+		s.cancelProposals(j.Name)
 		s.Actions[j.Name] = Binding{Source: j.Source}
 		s.record("action.save", j.Name)
 		if j.Op == "action.import" {
@@ -209,7 +210,15 @@ func (s *State) action(j Job) error {
 		}
 		return nil
 	case "action.approve":
-		return s.approve(j)
+		if err := s.approve(j); err != nil {
+			return err
+		}
+		for _, t := range s.Tickets {
+			if t.Info.Op == "action.add" && t.Info.Name == j.Name && t.Info.Status == "pending" && t.Info.Expires > time.Now().Unix() {
+				s.finish(t, "approved", "owner")
+			}
+		}
+		return nil
 	case "action.disable":
 		if !ok {
 			return errAction
@@ -224,6 +233,7 @@ func (s *State) action(j Job) error {
 	default:
 		return errAction
 	}
+	s.cancelProposals(j.Name)
 	s.record(j.Op, j.Name)
 	return nil
 }
@@ -447,12 +457,12 @@ func (r *render) call(ctx context.Context, a Action) (any, error) {
 	return out, nil
 }
 func (v *Vault) run(key []byte, name string, inputs map[string]string) (any, error) {
+	return v.use(Job{Op: "run", Name: name, Values: inputs}, key)
+}
+
+func (v *Vault) execute(key []byte, name string, inputs map[string]string, s State, actor Actor) (any, error) {
 	if v.isLocked() {
 		return nil, locked
-	}
-	s, _, err := v.read(key)
-	if err != nil {
-		return nil, err
 	}
 	b, ok := s.Actions[name]
 	if !ok || b.Approved == "" {
@@ -486,7 +496,7 @@ func (v *Vault) run(key []byte, name string, inputs map[string]string) (any, err
 		status = "run.failed"
 		out = nil
 	}
-	logErr := v.change(key, func(s *State) error { s.record(status, name); return nil })
+	logErr := v.change(key, func(s *State) error { s.record(status, name); s.attribute(RequestInfo{Actor: actor}, ""); return nil })
 	if err == nil && logErr != nil {
 		return nil, errors.New("action completed but audit failed; do not repeat blindly")
 	}

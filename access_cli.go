@@ -1,0 +1,300 @@
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/term"
+)
+
+type clientOptions struct {
+	role, socket, ticket string
+	wait                 time.Duration
+}
+
+func options(args []string) (clientOptions, []string, error) {
+	var o clientOptions
+	var words []string
+	for i := 0; i < len(args); i++ {
+		opt := args[i]
+		switch opt {
+		case "--role", "--socket", "--ticket", "--timeout":
+			i++
+			v := arg(args, i)
+			if v == "" || strings.HasPrefix(v, "--") {
+				return o, nil, invalid
+			}
+			switch opt {
+			case "--role":
+				if o.role != "" || !validName.MatchString(v) {
+					return o, nil, invalid
+				}
+				o.role = v
+			case "--socket":
+				if o.socket != "" {
+					return o, nil, invalid
+				}
+				o.socket = v
+			case "--ticket":
+				o.ticket = v
+			case "--timeout":
+				n, err := strconv.Atoi(v)
+				if err != nil || n < 1 || n > 900 {
+					return o, nil, errors.New("timeout must be 1–900 seconds")
+				}
+				o.wait = time.Duration(n) * time.Second
+			}
+		case "--wait":
+			if o.wait == 0 {
+				o.wait = 300 * time.Second
+			}
+		default:
+			words = append(words, opt)
+		}
+	}
+	if o.ticket != "" && arg(words, 0) != "run" {
+		return o, nil, invalid
+	}
+	return o, words, nil
+}
+
+func decodeAs[T any](v any) (T, error) {
+	if x, ok := v.(T); ok {
+		return x, nil
+	}
+	var result T
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return result, err
+	}
+	err = json.Unmarshal(raw, &result)
+	return result, err
+}
+
+func (v *Vault) permissions() (Rights, error) {
+	x, err := v.local(Job{Op: "permissions"})
+	if err != nil {
+		return Rights{}, err
+	}
+	return decodeAs[Rights](x)
+}
+
+func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
+	j.Ticket = o.ticket
+	result, err := v.local(j)
+	if err != nil || o.wait == 0 || j.Ticket != "" {
+		return result, err
+	}
+	pending, err := decodeAs[Decision](result)
+	if err != nil || pending.Status != "pending" || pending.Ticket == "" {
+		return result, nil
+	}
+	end := time.Now().Add(o.wait)
+	for time.Now().Before(end) {
+		time.Sleep(time.Second)
+		data, err := v.local(Job{Op: "approval.status", Ticket: pending.Ticket})
+		if err != nil {
+			return nil, err
+		}
+		status, err := decodeAs[RequestInfo](data)
+		if err != nil {
+			return nil, err
+		}
+		if status.Status == "pending" {
+			continue
+		}
+		if status.Status == "approved" && j.Op == "run" {
+			j.Ticket = pending.Ticket
+			return v.local(j)
+		}
+		pending.Status = status.Status
+		return pending, nil
+	}
+	return pending, nil
+}
+
+// Return false only for the original, owner-authenticated management path.
+func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
+	op, name := arg(a, 0), arg(a, 1)
+	if op == "action" {
+		if name != "delete" && name != "disable" {
+			return nil, nil, false
+		}
+		op, name = "action."+name, arg(a, 2)
+	} else {
+		if !slices.Contains([]string{"add", "update", "disable", "enable", "delete"}, op) {
+			return nil, nil, false
+		}
+		op = "key." + op
+	}
+	if !validName.MatchString(name) {
+		return nil, invalid, true
+	}
+	if !v.remote && v.role == "" && !v.configured() {
+		return nil, nil, false
+	}
+	rights, err := v.permissions()
+	if err != nil {
+		return nil, err, true
+	}
+	if rights.Permissions[op] == deny {
+		return nil, forbidden, true
+	}
+	j := Job{Op: op, Name: name}
+	if op == "key.add" || op == "key.update" {
+		c := Credential{Name: name, Mode: "managed", Group: "default", Fields: []string{"token"}}
+		if op == "key.update" {
+			data, err := catalog(v)
+			if err != nil {
+				return nil, err, true
+			}
+			for _, item := range data.Items {
+				if item.Name == name {
+					c = item
+				}
+			}
+		}
+		if c.Mode != "managed" || flag(a, "mode", "managed") != "managed" {
+			return nil, errors.New("manual credentials require owner management"), true
+		}
+		c.Group = flag(a, "group", c.Group)
+		c.Description = flag(a, "description", c.Description)
+		if tags := flag(a, "tags", ""); tags != "" {
+			c.Tags = strings.Split(tags, ",")
+		}
+		j.Item = c
+		j.Values = map[string]string{}
+		for _, field := range strings.Split(flag(a, "fields", strings.Join(c.Fields, ",")), ",") {
+			if !fieldName.MatchString(field) {
+				return nil, invalid, true
+			}
+			value, err := secret(field)
+			if err != nil {
+				return nil, err, true
+			}
+			j.Values[field] = value
+		}
+	}
+	result, err := v.dispatchCLI(j, o)
+	return result, err, true
+}
+
+func (v *Vault) approvals(args []string) (any, error) {
+	op, id := arg(args, 0), arg(args, 1)
+	if op == "status" {
+		return v.local(Job{Op: "approval.status", Ticket: id})
+	}
+	if v.role != "" || !slices.Contains([]string{"list", "show", "approve", "reject", "watch"}, op) {
+		return nil, forbidden
+	}
+	call := v.local
+	if !v.remote && !has(args, "--reviewer") {
+		pw, err := secret("Vault password")
+		if err != nil {
+			return nil, err
+		}
+		keys, err := v.auth(pw)
+		if err != nil {
+			return nil, err
+		}
+		defer clear(keys)
+		call = func(j Job) (any, error) { return v.useAs(j, keys[:32], localActor(""), true) }
+	}
+	switch op {
+	case "list":
+		return call(Job{Op: "approval.list"})
+	case "show":
+		return call(Job{Op: "approval.show", Ticket: id})
+	case "watch":
+		return watchApprovals(call, has(args, "--popup"))
+	case "reject":
+		return call(Job{Op: "approval.reject", Ticket: id})
+	default:
+		return reviewTicket(call, id, has(args, "--allow-plaintext"), false)
+	}
+}
+
+type reviewCall func(Job) (any, error)
+
+func reviewTicket(call reviewCall, id string, allowPlaintext, popup bool) (any, error) {
+	data, err := call(Job{Op: "approval.show", Ticket: id})
+	if err != nil {
+		return nil, err
+	}
+	view, err := decodeAs[Inspection](data)
+	if err != nil {
+		return nil, err
+	}
+	j := Job{Op: "approval.approve", Ticket: id, Name: view.Name, AllowPlaintext: allowPlaintext}
+	if view.Review != nil {
+		j.Digest = view.Review.Digest
+	}
+	raw, _ := json.MarshalIndent(view, "", "  ")
+	// The OS dialog never receives key values. Code grants require a full
+	// terminal review, including the existing exact-name plaintext prompt.
+	if popup && len(raw) <= 2400 && (view.Review == nil || view.Review.Type == "http") {
+		choice := systemPrompt(string(raw))
+		if choice == "reject" {
+			return call(Job{Op: "approval.reject", Ticket: id})
+		}
+		if choice == "approve" {
+			j.Updated = view.Snapshot
+			return call(j)
+		}
+		if choice == "later" {
+			return nil, nil
+		}
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil, errors.New("approval requires an interactive terminal")
+	}
+	fmt.Fprintln(os.Stderr, string(raw))
+	if view.Op == "action.add" {
+		if err := confirmReview(&j, *view.Review, os.Stdin, os.Stderr); err != nil {
+			return nil, err
+		}
+	} else {
+		fmt.Fprint(os.Stderr, "Approve this exact operation? [y/N] ")
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil || !strings.EqualFold(strings.TrimSpace(line), "y") {
+			return nil, errors.New("cancelled")
+		}
+	}
+	j.Updated = view.Snapshot
+	return call(j)
+}
+
+func watchApprovals(call reviewCall, popup bool) (any, error) {
+	fmt.Fprintln(os.Stderr, "Watching approval requests. Ctrl+C stops the reviewer.")
+	seen := map[string]bool{}
+	for {
+		data, err := call(Job{Op: "approval.list"})
+		if err != nil {
+			return nil, err
+		}
+		list, err := decodeAs[[]RequestInfo](data)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range list {
+			if seen[v.ID] {
+				continue
+			}
+			seen[v.ID] = true
+			result, err := reviewTicket(call, v.ID, false, popup)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+			} else if result != nil {
+				json.NewEncoder(os.Stdout).Encode(result)
+			}
+		}
+		time.Sleep(2 * time.Second)
+	}
+}

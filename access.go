@@ -1,0 +1,216 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/user"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+const (
+	allow = "allow"
+	ask   = "ask"
+	deny  = "deny"
+)
+
+var operations = []string{"action.add", "action.delete", "action.disable", "key.add", "key.update", "key.delete", "key.enable", "key.disable", "key.use"}
+var forbidden = errors.New("permission denied")
+
+type Grants map[string]string
+type Account struct {
+	Permissions Grants   `yaml:"permissions" json:"permissions"`
+	Roles       []string `yaml:"roles" json:"roles,omitempty"`
+	RequireRole bool     `yaml:"require_role" json:"require_role,omitempty"`
+	Reviewer    bool     `yaml:"reviewer" json:"reviewer,omitempty"`
+}
+type Access struct {
+	Users map[string]Account `yaml:"users" json:"users"`
+	Roles map[string]Grants  `yaml:"roles" json:"roles,omitempty"`
+	IDs   map[string]string  `yaml:"-" json:"ids"`
+}
+type Actor struct {
+	ID   string `json:"id"`
+	Role string `json:"role,omitempty"`
+}
+type Rights struct {
+	Actor
+	User        string `json:"user"`
+	Configured  bool   `json:"configured"`
+	Reviewer    bool   `json:"reviewer"`
+	Permissions Grants `json:"permissions"`
+}
+
+func localActor(role string) Actor {
+	u, err := user.Current()
+	if err != nil {
+		return Actor{Role: role}
+	}
+	return Actor{ID: u.Uid, Role: role}
+}
+
+func parseAccess(src string) (*Access, error) {
+	var c Access
+	d := yaml.NewDecoder(strings.NewReader(src))
+	d.KnownFields(true)
+	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || len(c.Users) == 0 {
+		return nil, errors.New("invalid access YAML: specify users and optional roles")
+	}
+	check := func(g Grants) error {
+		for op, mode := range g {
+			if !slices.Contains(operations, op) || mode != allow && mode != ask && mode != deny {
+				return errors.New("unknown permission or mode; use allow, ask or deny")
+			}
+		}
+		return nil
+	}
+	for role, g := range c.Roles {
+		if !validName.MatchString(role) {
+			return nil, invalid
+		}
+		if err := check(g); err != nil {
+			return nil, err
+		}
+	}
+	c.IDs = map[string]string{}
+	for name, account := range c.Users {
+		if err := check(account.Permissions); err != nil {
+			return nil, err
+		}
+		if account.RequireRole && (len(account.Roles) == 0 || account.Reviewer) {
+			return nil, errors.New("require_role needs assigned roles and a separate reviewer account")
+		}
+		for _, role := range account.Roles {
+			if _, ok := c.Roles[role]; !ok {
+				return nil, errors.New("undefined role")
+			}
+		}
+		var u *user.User
+		var err error
+		if name == "self" {
+			u, err = user.Current()
+		} else {
+			u, err = user.Lookup(name)
+		}
+		if err != nil || u.Uid == "" || name == "" {
+			return nil, errors.New("cannot resolve local OS user")
+		}
+		if _, exists := c.IDs[u.Uid]; exists {
+			return nil, errors.New("duplicate OS identity")
+		}
+		c.IDs[u.Uid] = name
+	}
+	return &c, nil
+}
+
+// A role is a public selection within one OS account's ceiling. Unknown
+// subjects, missing grants and invalid selections always fail closed.
+func (s *State) rights(a Actor) (Rights, error) {
+	r := Rights{Actor: a, Configured: s.Access != nil, Permissions: Grants{"key.read": deny}}
+	if a.ID == "" {
+		return r, forbidden
+	}
+	for _, op := range operations {
+		r.Permissions[op] = deny
+	}
+	if s.Access == nil {
+		if a.Role != "" || a.ID != localActor("").ID {
+			return r, forbidden
+		}
+		r.User = "self"
+		r.Permissions["key.use"] = allow
+		r.Permissions["action.add"] = ask
+		return r, nil
+	}
+	name, ok := s.Access.IDs[a.ID]
+	if !ok {
+		return r, forbidden
+	}
+	u := s.Access.Users[name]
+	r.User = name
+	if a.Role == "" && u.RequireRole {
+		return r, errors.New("permission denied: assigned --role required")
+	}
+	if a.Role != "" && !slices.Contains(u.Roles, a.Role) {
+		return r, forbidden
+	}
+	r.Reviewer = u.Reviewer && a.Role == ""
+	for op, mode := range u.Permissions {
+		if a.Role != "" {
+			cap := s.Access.Roles[a.Role][op]
+			if cap == "" || cap == deny {
+				mode = deny
+			} else if cap == ask && mode == allow {
+				mode = ask
+			}
+		}
+		r.Permissions[op] = mode
+	}
+	return r, nil
+}
+
+func (v *Vault) configure(args []string) (any, error) {
+	var c *Access
+	var err error
+	switch arg(args, 0) {
+	case "apply":
+		if len(args) != 2 {
+			return nil, errors.New("use access apply FILE.yaml")
+		}
+		source, err := readAction(args[1])
+		if err != nil {
+			return nil, err
+		}
+		c, err = parseAccess(source)
+		if err != nil {
+			return nil, err
+		}
+	case "show", "reset":
+		if len(args) != 1 {
+			return nil, invalid
+		}
+	default:
+		return nil, errors.New("use access apply FILE.yaml, show or reset")
+	}
+	pw, err := secret("Vault password")
+	if err != nil {
+		return nil, err
+	}
+	keys, err := v.auth(pw)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(keys)
+	if args[0] == "show" {
+		s, _, err := v.read(keys[:32])
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"access": s.Access}, nil
+	}
+	if c != nil {
+		raw, _ := yaml.Marshal(c)
+		fmt.Fprintln(os.Stderr, string(raw))
+	}
+	fmt.Fprintln(os.Stderr, "This replaces access settings and cancels outstanding requests.")
+	answer, err := secret("Type " + args[0] + " to confirm")
+	if err != nil || answer != args[0] {
+		return nil, errors.New("cancelled")
+	}
+	return nil, v.change(keys[:32], func(s *State) error {
+		s.Access = c
+		s.Tickets = nil
+		for name, b := range s.Actions {
+			if b.Rule != "" || b.Requested {
+				b.Approved, b.Rule, b.Requested = "", "", false
+				s.Actions[name] = b
+			}
+		}
+		s.record("access."+args[0], localActor("").ID)
+		return nil
+	})
+}

@@ -1,0 +1,391 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+)
+
+type Ticket struct {
+	Info    RequestInfo
+	Payload Job // stored only in the encrypted state, never returned to callers
+}
+
+type RequestInfo struct {
+	ID       string `json:"id"`
+	Actor    Actor  `json:"actor"`
+	Op       string `json:"op"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Expires  int64  `json:"expires"`
+	Snapshot string `json:"snapshot"`
+}
+
+type Inspection struct {
+	RequestInfo
+	Review *Review           `json:"review,omitempty"`
+	Inputs map[string]string `json:"inputs,omitempty"`
+	Fields []string          `json:"fields,omitempty"`
+}
+
+var stale = errors.New("request unavailable, expired or changed; submit a fresh request")
+
+func (s *State) trace(event string, info RequestInfo, reviewer string) {
+	s.auditAction(event, info.Name, "", info.Snapshot)
+	s.attribute(info, reviewer)
+}
+func (s *State) attribute(info RequestInfo, reviewer string) {
+	s.Audit[0].Operation = info.Op
+	s.Audit[0].Subject = info.Actor.ID
+	s.Audit[0].Role = info.Actor.Role
+	s.Audit[0].Reviewer = reviewer
+	s.Audit[0].Request = info.ID
+}
+
+func (s *State) snapshot(op, name string, j Job) (string, error) {
+	var value any
+	switch op {
+	case "key.use", "action.add", "action.delete", "action.disable":
+		b, ok := s.Actions[name]
+		if !ok {
+			return "", errAction
+		}
+		a, err := parse(b.Source)
+		if err != nil {
+			return "", err
+		}
+		if op == "key.use" && !s.approved(name, b) {
+			return "", errors.New("action not approved or changed")
+		}
+		value = []any{b, s.Items[a.Credential].Updated, j.Values}
+	default:
+		e, ok := s.Items[name]
+		if ok == (op == "key.add") || ok && e.Mode != "managed" {
+			return "", errors.New("expected a new or existing managed credential for this operation")
+		}
+		// No hashes of new secret values in audit or review output.
+		value = []any{e.Updated, j.Item}
+	}
+	raw, err := json.Marshal([]any{op, name, value})
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(raw)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
+	fp, err := s.snapshot(op, j.Name, j)
+	if err != nil {
+		return RequestInfo{}, err
+	}
+	now := time.Now().Unix()
+	if s.Tickets == nil {
+		s.Tickets = map[string]Ticket{}
+	}
+	for id, t := range s.Tickets {
+		if t.Info.Expires <= now {
+			delete(s.Tickets, id)
+			continue
+		}
+		if op == "action.add" && t.Info.Op == op && t.Info.Name == j.Name && t.Info.Status == "pending" && t.Info.Snapshot == fp {
+			return t.Info, nil
+		}
+	}
+	if len(s.Tickets) >= 256 {
+		return RequestInfo{}, errors.New("approval queue full")
+	}
+	info := RequestInfo{ID: hex.EncodeToString(random(12)), Actor: a, Op: op, Name: j.Name, Status: "pending", Expires: now + 900, Snapshot: fp}
+	s.Tickets[info.ID] = Ticket{Info: info, Payload: j}
+	s.trace("approval.pending", info, "")
+	return info, nil
+}
+
+func (s *State) inspect(t Ticket) (Inspection, error) {
+	info := t.Info
+	out := Inspection{RequestInfo: info}
+	if info.Expires <= time.Now().Unix() || info.Status != "pending" {
+		return out, stale
+	}
+	fp, err := s.snapshot(info.Op, info.Name, t.Payload)
+	if err != nil || fp != info.Snapshot {
+		return out, stale
+	}
+	switch info.Op {
+	case "action.add", "key.use":
+		r, err := s.review(info.Name, s.Actions[info.Name].Source)
+		if err != nil {
+			return out, err
+		}
+		out.Review = &r
+		if info.Op == "key.use" {
+			out.Inputs = t.Payload.Values
+		}
+	case "key.add", "key.update":
+		for k := range t.Payload.Values {
+			out.Fields = append(out.Fields, k)
+		}
+		sort.Strings(out.Fields)
+	}
+	return out, nil
+}
+
+func (s *State) cancelProposals(name string) {
+	for _, t := range s.Tickets {
+		if t.Info.Op == "action.add" && t.Info.Name == name && t.Info.Status == "pending" {
+			s.finish(t, "rejected", "owner")
+		}
+	}
+}
+
+func (s *State) finish(t Ticket, status, reviewer string) RequestInfo {
+	t.Info.Status = status
+	if status != "approved" || t.Info.Op != "key.use" {
+		t.Payload = Job{}
+	}
+	s.Tickets[t.Info.ID] = t
+	s.trace("approval."+status, t.Info, reviewer)
+	return t.Info
+}
+
+func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, error) {
+	t, ok := s.Tickets[j.Ticket]
+	info := t.Info
+	if !ok || info.Status != "pending" || info.Expires <= time.Now().Unix() {
+		return info, stale
+	}
+	if !owner && who == info.Actor.ID {
+		return info, forbidden
+	}
+	if j.Op == "approval.reject" {
+		if info.Op == "action.add" {
+			if fp, err := s.snapshot(info.Op, info.Name, t.Payload); err == nil && fp == info.Snapshot {
+				delete(s.Actions, info.Name)
+			}
+		}
+		return s.finish(t, "rejected", who), nil
+	}
+	if j.Op != "approval.approve" || j.Updated != info.Snapshot {
+		return info, stale
+	}
+	view, err := s.inspect(t)
+	if err != nil {
+		return info, err
+	}
+	rights, err := s.rights(info.Actor)
+	if err != nil || rights.Permissions[info.Op] == deny {
+		return info, forbidden
+	}
+	switch info.Op {
+	case "key.use":
+		if j.Digest != view.Review.Digest {
+			return info, stale
+		}
+	case "action.add":
+		if j.Digest != view.Review.Digest {
+			return info, stale
+		}
+		err = s.approve(Job{Op: "action.approve", Name: info.Name, Digest: j.Digest, Updated: view.Review.Updated, Confirm: j.Confirm, AllowPlaintext: j.AllowPlaintext})
+	default:
+		err = s.applyOperation(info.Op, t.Payload, key)
+	}
+	if err != nil {
+		return info, err
+	}
+	return s.finish(t, "approved", who), nil
+}
+
+func (s *State) approvalRead(j Job, a Actor, reviewer bool) (any, error) {
+	t, ok := s.Tickets[j.Ticket]
+	now := time.Now().Unix()
+	if j.Op == "approval.status" {
+		if !ok || t.Info.Actor != a || t.Info.Expires <= now {
+			return nil, stale
+		}
+		return t.Info, nil
+	}
+	if !reviewer {
+		return nil, forbidden
+	}
+	if j.Op == "approval.list" {
+		items := []RequestInfo{}
+		for _, t := range s.Tickets {
+			if t.Info.Expires > now && t.Info.Status == "pending" {
+				items = append(items, t.Info)
+			}
+		}
+		sort.Slice(items, func(i, j int) bool { return items[i].Expires < items[j].Expires })
+		return items, nil
+	}
+	if !ok || j.Op != "approval.show" {
+		return nil, stale
+	}
+	return s.inspect(t)
+}
+
+func (s *State) applyOperation(op string, j Job, key []byte) error {
+	if op == "action.delete" || op == "action.disable" {
+		return s.action(Job{Op: op, Name: j.Name})
+	}
+	if op == "key.add" || op == "key.update" {
+		return s.put(j.Item, j.Values, key, op == "key.update")
+	}
+	if op != "key.delete" && op != "key.enable" && op != "key.disable" {
+		return forbidden
+	}
+	return s.changeCredential(strings.TrimPrefix(op, "key."), j.Name)
+}
+
+func (s *State) changeCredential(op, name string) error {
+	e, ok := s.Items[name]
+	if !ok {
+		return errors.New("unknown credential")
+	}
+	if op == "delete" {
+		delete(s.Items, name)
+		s.revoke(name)
+	} else {
+		e.Disabled = op == "disable"
+		e.Updated = time.Now().UTC().Format(time.RFC3339Nano)
+		s.Items[name] = e
+		if e.Disabled {
+			s.revoke(name)
+		}
+	}
+	s.record(op, name)
+	return nil
+}
+
+func (s *State) proposal(a Actor, r Rights, src string) (Decision, error) {
+	x, err := parse(src)
+	if err != nil {
+		return Decision{}, err
+	}
+	mode := r.Permissions["action.add"]
+	if mode == deny {
+		return Decision{}, forbidden
+	}
+	_, exists := s.Actions[x.Name]
+	d, err := s.request(x, src, !r.Configured || mode == allow)
+	if err != nil {
+		return d, err
+	}
+	if !exists {
+		s.attribute(RequestInfo{Actor: a, Op: "action.add"}, "")
+	}
+	if d.Status == "pending" && s.Actions[x.Name].Requested {
+		info, err := s.queue(a, "action.add", Job{Name: x.Name})
+		if err != nil {
+			return d, err
+		}
+		if info.Actor == a {
+			d.Ticket = info.ID
+		}
+	}
+	return d, nil
+}
+
+func (s *State) consume(a Actor, j Job, fp string) error {
+	t, ok := s.Tickets[j.Ticket]
+	i := t.Info
+	if !ok || i.Status != "approved" || i.Actor != a || i.Op != "key.use" || i.Name != j.Name || i.Expires <= time.Now().Unix() || i.Snapshot != fp {
+		return stale
+	}
+	s.finish(t, "consumed", "")
+	return nil
+}
+
+func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
+	var result any
+	var execution *State
+	err := v.change(key, func(s *State) error {
+		execution = nil
+		result = nil
+		rights, err := s.rights(a)
+		if owner && strings.HasPrefix(j.Op, "approval.") {
+			rights.Reviewer = true
+		} else if err != nil {
+			return err
+		}
+		switch j.Op {
+		case "approval.approve", "approval.reject":
+			if !rights.Reviewer {
+				return forbidden
+			}
+			result, err = s.decide(j, a.ID, owner, key)
+			return err
+		case "action.request":
+			result, err = s.proposal(a, rights, j.Source)
+			return err
+
+		}
+		op := j.Op
+		if op == "run" {
+			op = "key.use"
+		}
+		if !slices.Contains(operations, op) || op == "action.add" || !validName.MatchString(j.Name) {
+			return forbidden
+		}
+		mode := rights.Permissions[op]
+		if mode != allow && mode != ask {
+			return fmt.Errorf("%w: %s", forbidden, op)
+		}
+		if op == "key.add" || op == "key.update" {
+			if op == "key.update" {
+				j.Item.Disabled = s.Items[j.Name].Disabled
+			} else {
+				j.Item.Disabled = false
+			}
+			if j.Item.Mode != "managed" || j.Item.Name != j.Name || len(j.Values) == 0 {
+				return forbidden
+			}
+			for k, v := range j.Values {
+				if !fieldName.MatchString(k) || v == "" {
+					return errInput
+				}
+			}
+		}
+		fp, err := s.snapshot(op, j.Name, j)
+		if err != nil {
+			return err
+		}
+		if j.Ticket != "" {
+			if op != "key.use" || mode != ask {
+				return stale
+			}
+			if err = s.consume(a, j, fp); err != nil {
+				return err
+			}
+		} else if mode == ask {
+			info, err := s.queue(a, op, Job{Name: j.Name, Item: j.Item, Values: j.Values})
+			if err != nil {
+				return err
+			}
+			result = Decision{Status: "pending", Name: j.Name, Ticket: info.ID, Digest: fp}
+			return nil
+		}
+		if op == "key.use" {
+			execution = s
+			return nil
+		}
+		if err = s.applyOperation(op, j, key); err != nil {
+			return err
+		}
+		s.trace("access.allowed", RequestInfo{Actor: a, Name: j.Name, Op: op, Snapshot: fp}, "")
+		result = map[string]bool{"ok": true}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if execution != nil {
+		return v.execute(key, j.Name, j.Values, *execution, a)
+	}
+	return result, nil
+}

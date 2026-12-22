@@ -26,6 +26,9 @@ import (
 var files embed.FS
 
 type Job struct {
+	Role   string `json:"role,omitempty"`
+	Ticket string `json:"ticket,omitempty"`
+
 	Policy         Policy            `json:"-"`
 	Previous       Binding           `json:"-"`
 	Updated        string            `json:"updated,omitempty"`
@@ -57,21 +60,7 @@ func (v *Vault) admin(j Job, keys []byte) (any, error) {
 				return err
 			}
 		case "delete", "enable", "disable":
-			e, ok := s.Items[j.Name]
-			if !ok {
-				return errors.New("unknown credential")
-			}
-			if j.Op == "delete" {
-				delete(s.Items, j.Name)
-				s.revoke(j.Name)
-			} else {
-				e.Disabled = j.Op == "disable"
-				e.Updated = time.Now().UTC().Format(time.RFC3339Nano)
-				s.Items[j.Name] = e
-				if e.Disabled {
-					s.revoke(j.Name)
-				}
-			}
+			return s.changeCredential(j.Op, j.Name)
 		case "action.save", "action.approve", "action.import", "action.disable", "action.delete":
 			return s.action(j)
 		case "policy.add", "policy.disable":
@@ -88,50 +77,68 @@ func (v *Vault) admin(j Job, keys []byte) (any, error) {
 	return result, nil
 }
 func (v *Vault) use(j Job, key []byte) (any, error) {
-	if v.isLocked() {
+	return v.useAs(j, key, localActor(j.Role), false)
+}
+
+func clientOperation(op string) bool {
+	switch op {
+	case "ready", "list", "permissions", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
+		return true
+	}
+	return false
+}
+
+func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
+	if v.isLocked() || len(key) != 32 {
 		return nil, locked
 	}
 	if j.Op == "ready" {
-		return len(key) == 32, nil
+		return true, nil
 	}
 	if err := v.drain(key); err != nil {
 		return nil, err
 	}
-	if j.Op == "action.request" {
-		a, err := parse(j.Source)
+	switch j.Op {
+	case "permissions", "list", "review", "approval.list", "approval.show", "approval.status":
+		s, _, err := v.read(key)
 		if err != nil {
 			return nil, err
 		}
-		var d Decision
-		err = v.change(key, func(s *State) error {
-			var err error
-			d, err = s.request(a, j.Source)
-			return err
-		})
-		return d, err
-	}
-	if j.Op == "run" {
-		return v.run(key, j.Name, j.Values)
-	}
-	s, _, err := v.read(key)
-	if err != nil {
-		return nil, err
-	}
-	switch j.Op {
-	case "list":
-		return s.catalog(v.system), nil
-	case "review":
-		b, ok := s.Actions[j.Name]
-		if !ok {
-			return nil, errAction
-		}
-		review, err := s.review(j.Name, b.Source)
-		if review.Source == "" {
+		r, err := s.rights(a)
+		if err != nil && !owner {
 			return nil, err
 		}
-		return review, nil
+		switch j.Op {
+		case "permissions":
+			return r, nil
+		case "list":
+			c := s.catalog(v.system)
+			if r.Configured && !owner && !r.Reviewer {
+				c.Policies = nil
+				c.Audit = nil
+			}
+			return c, nil
+		case "review":
+			if !owner {
+				return nil, forbidden
+			}
+			b, ok := s.Actions[j.Name]
+			if !ok {
+				return nil, errAction
+			}
+			review, err := s.review(j.Name, b.Source)
+			if review.Source == "" {
+				return nil, err
+			}
+			return review, nil
+		default:
+			return s.approvalRead(j, a, owner || r.Reviewer)
+		}
 	}
-	return nil, errors.New("unsupported operation")
+	if !clientOperation(j.Op) {
+		return nil, forbidden
+	}
+	return v.perform(j, key, a, owner)
 }
 
 type endpoint struct {
@@ -199,11 +206,15 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	if len(key) != 32 || h.v.isLocked() {
 		return nil, locked
 	}
-	if j.Op == "ready" || j.Op == "list" || j.Op == "run" || j.Op == "action.request" || ui && j.Op == "review" {
-		return h.v.use(j, key)
-	}
 	if !ui {
+		j.Op = strings.TrimPrefix(j.Op, "scoped.")
+		if clientOperation(j.Op) {
+			return h.v.use(j, key)
+		}
 		return nil, errors.New("management requires local sign-in")
+	}
+	if j.Op == "run" || j.Op == "ready" || j.Op == "list" || j.Op == "review" {
+		return h.v.useAs(j, key, localActor(""), true)
 	}
 	// Never grant this capability to the on-disk CLI session token.
 	if j.Op == "action.save" || j.Op == "action.approve" {
@@ -321,6 +332,14 @@ func (v *Vault) serve(password string) error {
 	} else {
 		h.key, _ = v.auto()
 	}
+	if v.socket != "" {
+		listener, err := listenPeer(v.socket)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
+		go h.peers(listener)
+	}
 	b, _ := json.Marshal(h.ep)
 	if err = os.WriteFile(v.endpoint(), b, 0600); err != nil {
 		return err
@@ -337,8 +356,12 @@ func (v *Vault) serve(password string) error {
 	return nil
 }
 func (v *Vault) local(j Job) (any, error) {
+	j.Role = v.role
+	if v.remote {
+		return socketCall(v.socket, j)
+	}
 	data, err := v.dispatch(j)
-	if j.Op == "action.request" && errors.Is(err, locked) {
+	if j.Op == "action.request" && j.Role == "" && errors.Is(err, locked) && !v.configured() {
 		return v.enqueue(j.Source)
 	}
 	return data, err
@@ -346,8 +369,11 @@ func (v *Vault) local(j Job) (any, error) {
 func (v *Vault) dispatch(j Job) (any, error) {
 	if e, ok := v.running(); ok && j.Op != "review" {
 		// CLI RPC never transports a password or accepts administrative writes.
-		if j.Password != "" || j.Op != "ready" && j.Op != "list" && j.Op != "run" && j.Op != "action.request" && j.Op != "lock" {
+		if j.Password != "" || !clientOperation(j.Op) && j.Op != "lock" {
 			return nil, locked
+		}
+		if j.Role != "" || j.Ticket != "" {
+			j.Op = "scoped." + j.Op
 		}
 		b, _ := json.Marshal(j)
 		req, _ := http.NewRequest("POST", "http://"+e.Addr+"/api", bytes.NewReader(b))

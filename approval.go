@@ -251,6 +251,7 @@ func (s *State) policy(j Job) error {
 }
 
 type Decision struct {
+	Ticket string `json:"ticket,omitempty"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Rule   string `json:"rule,omitempty"`
@@ -262,7 +263,7 @@ func pending(a Action, source string) Decision {
 	return Decision{Name: a.Name, Status: "pending", Digest: hex.EncodeToString(hash[:])}
 }
 
-func (s *State) request(a Action, source string) (Decision, error) {
+func (s *State) request(a Action, source string, match bool) (Decision, error) {
 	d := pending(a, source)
 	if old, ok := s.Actions[a.Name]; ok {
 		if old.Source != source {
@@ -275,7 +276,7 @@ func (s *State) request(a Action, source string) (Decision, error) {
 	}
 	b := Binding{Source: source, Requested: true}
 	event := "action.request.pending"
-	if a.Type == "http" && s.validate(a) == nil {
+	if match && a.Type == "http" && s.validate(a) == nil {
 		for _, p := range s.Policies {
 			if p.matches(a) && (d.Rule == "" || p.Name < d.Rule) {
 				d.Rule = p.Name

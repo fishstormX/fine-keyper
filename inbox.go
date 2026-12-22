@@ -92,7 +92,12 @@ func (v *Vault) drain(key []byte) error {
 				s.record("action.request.invalid", "inbox")
 				continue
 			}
-			if d, err := s.request(a, src); err != nil {
+			// Anonymous sealed proposals cannot assert a user or role.
+			if s.Access != nil {
+				s.auditAction("action.request.rejected", a.Name, "", pending(a, src).Digest)
+				continue
+			}
+			if d, err := s.request(a, src, false); err != nil {
 				s.auditAction("action.request.rejected", a.Name, "", d.Digest)
 			}
 		}
