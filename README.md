@@ -118,9 +118,21 @@ The agent submits a proposal
 keyper action request providers/github.yaml --json
 ```
 
-The agent checks `status`. Only `approved` permits `keyper run github.example --json` when requested by the user. Stop on `pending`. With keyring access or an unlocked service, a match is immediately runnable. Locked vaults queue encrypted proposals.
+The agent checks `status`. Only `approved` permits `keyper run github.example --json` when requested by the user. Stop on `pending`. With keyring access or an unlocked service, a match is immediately runnable. Without access settings a locked vault can queue encrypted proposals for human review.
 
 Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` and `keyper audit list`. Revoke dependent approvals with `keyper policy disable github-user`. See [scope and limits](docs/actions.md#requests-and-policies).
+
+## OS users, agent roles and per-use approvals
+
+Tell Codex “Use Fine Keyper as `codex`.” The owner assigns roles to OS users in an [access file](examples/access.yaml). Set `allow`, `ask` or `deny` independently for adding actions, using keys, deleting credentials and other operations. The role name is public. Its permissions cannot exceed the OS account's grants.
+
+```sh
+keyper access apply examples/access.yaml
+keyper --role codex permissions key.use --json
+keyper --role codex run github.example --wait --timeout 300 --json
+```
+
+The example requires a role, asks before each run and denies key deletion. An owner can start `keyper approvals watch --popup` in another terminal or delegate CLI reviews to a trusted OS account. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
 

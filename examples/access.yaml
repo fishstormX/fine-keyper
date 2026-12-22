@@ -1,0 +1,18 @@
+# Apply with "keyper access apply examples/access.yaml" in a private terminal.
+# self resolves to the OS account applying the file. No credential values here.
+users:
+  self:
+    require_role: true
+    roles: [codex]
+    permissions:
+      action.add: allow
+      key.use: allow
+      key.delete: deny
+  # To delegate reviews, uncomment and replace with another real OS account.
+  # reviewer-account:
+  #   reviewer: true
+roles:
+  codex:
+    action.add: ask
+    key.use: ask
+    key.delete: deny

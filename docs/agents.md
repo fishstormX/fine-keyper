@@ -15,17 +15,27 @@ Read the [Skill](../skills/fine-keyper/SKILL.md) and [failure handling](../skill
 
 Run `keyper skill install --all` or `keyper skill install --agent claude`. Re-run after updates. Check `keyper skill status`. Uninstall with `keyper skill uninstall --all` or use the same agent selector. **Shared roots affect all clients scanning them.** Modified and unmanaged folders are preserved. This targets default local homes. For custom profiles, copy the entire [skill directory](../skills/fine-keyper) into the configured discovery root. Restart the session. Client versions and settings can restrict discovery or shell access.
 
+## Using an assigned role
+
+If the user says “Use Fine Keyper as codex”, include `--role codex` in every invocation. Keep the same trusted `--socket PATH` if assigned. Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` first. Roles are public labels assigned to OS users. Never guess, remove or switch roles to gain access. A denied operation must stop. `ask` requires human review, and `allow` still requires a valid action. See [access controls](access.md).
+
+Use `keyper --role codex run NAME --wait --timeout 300 --json`. A pending response is not a completed run. Check `keyper --role codex approvals status ID --json`. Resume an approved, unconsumed run with the same public inputs and `--ticket ID`. Never repeat a mutation to obtain its result. Do not select `--owner`, `--reviewer` or interact with approval prompts.
+
 1. Check `keyper doctor --json` and expect `product: fine-keyper`. If the command name conflicts, check `fkeyper`.
 2. List approved operations with `keyper action list --json`. Inspect `keyper action show NAME --json` for the request shape.
 3. If a new capability is necessary, submit a reference-only YAML proposal for the intended credential and destination with `keyper action request FILE.yaml --json`. Use `--script FILE.py` for a separate Python script. Only built-in HTTPS can qualify for automatic approval. Exit 0 may mean **pending**. Stop on `status: pending`, a conflict, or an existing unapproved draft. Report the name. Never rename and retry to bypass review.
 4. Run only the operation the user requested. Pass public string inputs with `--input name=value`. For example, `keyper run gitlab.example --input project=123 --json`.
-5. **Agents submit requests and run approved actions.** Never import, approve, change policy, enter confirmation text or use dashboard sessions. On failure read structured stderr. Never retrieve a password or use `get`. Ask the owner to unlock or approve locally. Never retry non-idempotent calls blindly.
+5. **Agents can request and run actions.** Perform delegated management operations only with explicit user intent and the corresponding permission. Never import, approve, change policy, enter confirmation text or use dashboard sessions. On failure read structured stderr. Never retrieve a password or use `get`. Ask the owner to unlock or approve locally. Never retry non-idempotent calls blindly.
 
 `plaintext: true` identifies a program or Python script that receives plaintext. Only run it when the user intends that specific action. Prefer a matching approved HTTPS template. Keyper supplies `secrets` internally. Never provide it through `--input` or ask the owner to paste it.
 
 ## 中文
 
-**Agent 只提交申请、运行已批准的动作。** 缺少所需能力且已明确目标和凭据时，准备只含字段引用的 YAML，执行 `keyper action request FILE.yaml --json`。独立脚本可带 `--script FILE.py`，需人工审核。只有内置 HTTPS 模板可按规则自动获批。退出码为零不代表获批。收到 `pending`、同名冲突或发现未批准动作时，只报告名称并停止。禁止导入、批准、改规则、代填确认、使用面板会话或换名重试。
+用户说「以 codex 角色使用 Fine Keyper」时，每条命令保留 `--role codex` 和指定的可信 `--socket PATH`。先运行 `keyper --role codex permissions --json`，也可查单项 `keyper --role codex permissions key.use --json`。角色名可公开，不能自行猜测、移除或改用其他角色。遇到 `deny` 停止，`ask` 走人工审核，`allow` 仍要验证动作授权。[配置说明](access.zh-CN.md)
+
+用 `keyper --role codex run NAME --wait --timeout 300 --json` 等待。返回 `pending` 时可用 `keyper --role codex approvals status ID --json` 查询。仅在用钥请求获批且未消费时，携带原参数和 `--ticket ID` 继续。修改类请求批准时已执行，不能重复。不要使用 `--owner`、`--reviewer` 或代点审批。管理操作必须有用户明确指令和对应权限。
+
+**Agent 可以提交申请、运行已批准的动作。** 缺少所需能力且已明确目标和凭据时，准备只含字段引用的 YAML，执行 `keyper action request FILE.yaml --json`。独立脚本可带 `--script FILE.py`，需人工审核。只有内置 HTTPS 模板可按规则自动获批。退出码为零不代表获批。收到 `pending`、同名冲突或发现未批准动作时，只报告名称并停止。禁止导入、批准、改规则、代填确认、使用面板会话或换名重试。
 
 `plaintext: true` 表示程序或 Python 脚本可接收明文。仅在用户明确要运行该操作时使用。优先选用合适的已批准 HTTPS 模板。`secrets` 由 Keyper 在内部传入，切勿通过 `--input` 提供或要求用户粘贴。
 

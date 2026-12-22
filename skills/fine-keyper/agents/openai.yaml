@@ -1,4 +1,4 @@
 interface:
   display_name: "Fine Keyper"
-  short_description: "Request actions and run approved ones without reading keys"
-  default_prompt: "Use $fine-keyper to find or request an action and run it only if approved."
+  short_description: "Check role permissions and use approved local actions"
+  default_prompt: "Use $fine-keyper to check my assigned role and permissions, then request or run the action without reading keys or granting approval."

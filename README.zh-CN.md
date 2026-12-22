@@ -118,9 +118,21 @@ Agent 提交申请
 keyper action request providers/github.yaml --json
 ```
 
-Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运行 `keyper run github.example --json`。`pending` 表示等待，不能自行批准。系统密钥库可用或已有解锁会话时，匹配后即可直接运行。锁定时申请加密排队。
+Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运行 `keyper run github.example --json`。`pending` 表示等待，不能自行批准。系统密钥库可用或已有解锁会话时，匹配后即可直接运行。未配置权限时，锁定后可加密排队等待人工审核。
 
 自动批准仅限受约束的内置 HTTPS 请求。用 `keyper policy list` 查看规则，`keyper audit list` 查阅记录，`keyper policy disable github-user` 停用规则并撤销关联批准。[策略范围与限制](docs/actions.zh-CN.md#申请与策略)
+
+## 系统用户、模型角色与逐次审批
+
+你可以告诉 Codex「用 Fine Keyper 的 `codex` 角色执行」。所有者在[配置文件](examples/access.yaml)里按系统用户分配角色，为新增动作、用钥、删除密钥等操作分别选择 `allow`（无需额外审批）、`ask`（需审批）或 `deny`（禁止）。角色名可以公开，权限受系统账号限制。
+
+```sh
+keyper access apply examples/access.yaml
+keyper --role codex permissions key.use --json
+keyper --role codex run github.example --wait --timeout 300 --json
+```
+
+示例要求明确指定角色，每次用钥都需审批，禁止删除密钥。所有者可在另一终端运行 `keyper approvals watch --popup`，或由获授权的系统账号执行 `keyper approvals approve ID`。新动作仍受目标策略和代码审核限制。详见[权限配置与跨账号审批](docs/access.zh-CN.md)。
 
 ## Python 动态扩展
 

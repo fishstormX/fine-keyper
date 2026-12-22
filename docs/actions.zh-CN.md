@@ -33,7 +33,7 @@ keyper policy list --json
 
 - 默认没有规则。仅内置 HTTPS 操作可匹配，要求主机（含显式端口）、方法、自动凭据和单个字段完全一致。字段默认 `--field token`。默认 `--header Authorization` 对应 `Bearer {{secret.token}}`。`PRIVATE-TOKEN` 和 `X-API-Key` 只允许字段本身。额外请求头仅允许 Accept、Content-Type、User-Agent。其他位置引用密钥、Basic、签名、Python 和固定程序均需人工审批。
 - 省略 `--path` 会授权该主机的**所有路径**。指定时按固定路径匹配，不支持通配符。规则不限制公开查询参数、请求体或返回字段。请使用最小权限凭据，避开会回显认证信息或签发新凭据的接口。
-- 锁定时最多加密排队 32 份申请，解锁或下次认证使用时判定。已有保险箱升级后先解锁一次来初始化收件箱。延迟处理时遇到同名冲突会记录 `action.request.rejected`。
+- 未配置[用户权限](access.zh-CN.md)时，锁定后最多加密排队 32 份申请，解锁后人工审核。启用权限后需解锁再申请。已有保险箱升级后先解锁一次来初始化收件箱。延迟处理时遇到同名冲突会记录 `action.request.rejected`。
 - 用 `keyper audit list --json` 查看最近 500 条记录。`action.request.pending` 表示待审，`action.approved.manual` 表示人工批准，`action.approved.policy` 表示策略批准，包含规则名、动作名、指纹和 UTC 时间。多条命中时选名称排序第一条。`keyper policy disable gitlab-read` 立即撤销该规则的批准，不会切换到其他规则。停用、替换或删除凭据会撤销相关批准并停用关联规则，重新启用凭据不会恢复旧授权。新规则需另取名称。
 
 ## Python
