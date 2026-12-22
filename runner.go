@@ -50,7 +50,10 @@ func command(ctx context.Context, a Action, fields, inputs map[string]string) (a
 	}
 	defer cleanup()
 	for k, v := range a.Env {
-		c.Env = append(c.Env, k+"="+r.expand(v, false))
+		if strings.Contains(v, "{{") {
+			return nil, errAction
+		}
+		c.Env = append(c.Env, k+"="+v)
 	}
 	if a.Stdin != "" {
 		c.Stdin = strings.NewReader(r.expand(a.Stdin, false))

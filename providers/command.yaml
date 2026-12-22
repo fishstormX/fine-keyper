@@ -3,5 +3,4 @@ credential: command
 type: command
 program: /absolute/path/to/trusted-program
 args: [status]
-env:
-  API_TOKEN: "{{secret.token}}"
+stdin: "{{secret.token}}"

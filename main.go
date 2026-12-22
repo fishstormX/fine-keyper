@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 )
@@ -27,13 +27,17 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper provider list | provider show NAME
   keyper action list | show NAME | export NAME | delete NAME | disable NAME
   keyper action create NAME [--template github] [--credential NAME]
-  keyper action import FILE [--script FILE.py]
+  keyper action import FILE [--script FILE.py] [--approve [--allow-plaintext]]
+  keyper action request FILE [--script FILE.py]   Submit without a password
+  keyper policy add NAME --credential NAME --host HOST --method METHOD
+                  [--path /exact] [--field token] [--header Authorization]
+  keyper policy list | disable NAME
   keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
   keyper audit list
   keyper skill install|status|uninstall [--all | --agent NAME]
 Use --json for structured output. Management requires an interactive terminal.
-Action test validates without sending. Run executes only approved actions.`
+Import --approve validates and confirms once. Action test validates without sending. Run executes only approved actions.`
 
 func main() {
 	args := os.Args[1:]
@@ -196,7 +200,16 @@ func cli(a []string) (any, error) {
 			j.Values[k] = x
 		}
 		return v.local(j)
+	case "policy":
+		return managePolicy(v, a[1:])
 	case "list", "audit", "action", "group":
+		if op == "action" && name == "request" {
+			job, _, err := importOptions(a[2:], true)
+			if err != nil {
+				return nil, err
+			}
+			return v.local(Job{Op: "action.request", Source: job.Source})
+		}
 		if op == "action" && name != "list" && name != "show" && name != "export" {
 			return manageAction(v, a[1:])
 		}
@@ -220,7 +233,7 @@ func cli(a []string) (any, error) {
 				out := map[string]any{}
 				for n, b := range c.Actions {
 					x, _ := parse(b.Source)
-					out[n] = map[string]any{"type": x.Type, "credential": x.Credential, "approved": b.Approved != "", "plaintext": x.Type == "command" || len(x.Inject) > 0}
+					out[n] = map[string]any{"type": x.Type, "credential": x.Credential, "approved": b.Approved != "", "plaintext": x.plaintext(), "requested": b.Requested, "rule": b.Rule}
 				}
 				return out, nil
 			}
@@ -297,7 +310,7 @@ func readAction(file string) (string, error) {
 // survives import, so execution and approval always use the same snapshot.
 func importAction(args []string) (Job, error) {
 	if len(args) != 1 && (len(args) != 3 || args[1] != "--script" || args[2] == "") {
-		return Job{}, errors.New("usage: keyper action import FILE [--script FILE.py]")
+		return Job{}, errors.New("usage: keyper action import FILE [--script FILE.py] [--approve [--allow-plaintext]]")
 	}
 	source, err := readAction(args[0])
 	if err != nil {
@@ -338,6 +351,9 @@ func manageAction(v *Vault, a []string) (any, error) {
 		return nil, err
 	}
 	defer clear(keys)
+	if err := v.drain(keys[:32]); err != nil {
+		return nil, err
+	}
 	s, _, err := v.read(keys[:32])
 	if err != nil {
 		return nil, err
@@ -345,9 +361,21 @@ func manageAction(v *Vault, a []string) (any, error) {
 	j := Job{Op: "action." + op, Name: n}
 	switch op {
 	case "import":
-		j, err = importAction(a[1:])
+		var approve bool
+		j, approve, err = importOptions(a[1:], false)
 		if err != nil {
 			return nil, err
+		}
+		if approve {
+			j.Op = "action.import"
+			j.Previous = s.Actions[j.Name]
+			review, err := s.review(j.Name, j.Source)
+			if err != nil {
+				return nil, fmt.Errorf("nothing imported: %w", err)
+			}
+			if err = confirmReview(&j, review, os.Stdin, os.Stderr); err != nil {
+				return nil, err
+			}
 		}
 	case "create", "edit":
 		if !validName.MatchString(n) {
@@ -405,51 +433,139 @@ func manageAction(v *Vault, a []string) (any, error) {
 		if !ok {
 			return nil, errAction
 		}
-		x, err := parse(b.Source)
-		if err != nil {
-			return nil, err
-		}
-		c, ok := s.Items[x.Credential]
-		if !ok || c.Disabled || c.Mode != "managed" {
-			return nil, errors.New("missing enabled managed credential")
-		}
-		for _, field := range x.Inject {
-			if !slices.Contains(c.Fields, field) {
-				return nil, errors.New("injected field missing from credential")
-			}
-		}
-		sum, err := fingerprint(x, b.Source)
+		r, err := s.review(n, b.Source)
 		if err != nil {
 			return nil, err
 		}
 		if op == "test" {
-			return map[string]any{"valid": true, "approved": sum == b.Approved, "digest": sum, "inject": x.Inject}, nil
-		}
-		fmt.Fprintf(os.Stderr, "Review action %s (%s) • %s\n%s\n", n, x.Type, sum, b.Source)
-		if x.Type == "command" {
-			fmt.Fprintln(os.Stderr, "TRUSTED PROGRAM: receives real plaintext credentials.")
-		}
-		if x.Type == "python" {
-			fmt.Fprintln(os.Stderr, "Python executes as your OS account. Review the full script.")
-			if len(x.Inject) > 0 {
-				fmt.Fprintf(os.Stderr, "TRUSTED PYTHON: receives plaintext fields [%s] and can send or store them without URL restrictions.\n", strings.Join(x.Inject, ", "))
-				if !has(a[2:], "--allow-plaintext") {
-					return nil, errors.New("review the script, then approve with --allow-plaintext to grant access")
-				}
-				j.AllowPlaintext = true
-			}
-		}
-		fmt.Fprint(os.Stderr, "Type the action name to approve: ")
-		var answer string
-		fmt.Fscanln(os.Stdin, &answer)
-		if n != answer {
-			return nil, errors.New("cancelled")
+			return map[string]any{"valid": true, "approved": s.approved(n, b), "digest": r.Digest, "inject": r.Inject}, nil
 		}
 		j.Op = "action.approve"
-		j.Digest = sum
+		j.AllowPlaintext = has(a[2:], "--allow-plaintext")
+		if err = confirmReview(&j, r, os.Stdin, os.Stderr); err != nil {
+			return nil, err
+		}
 	case "disable", "delete":
 	default:
 		return nil, errAction
+	}
+	return v.admin(j, keys)
+}
+func importOptions(args []string, request bool) (Job, bool, error) {
+	var approve, allow bool
+	var file, script string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case !request && args[i] == "--approve" && !approve:
+			approve = true
+		case !request && args[i] == "--allow-plaintext" && !allow:
+			allow = true
+		case args[i] == "--script" && script == "" && i+1 < len(args):
+			i++
+			script = args[i]
+			if script == "" || strings.HasPrefix(script, "--") {
+				return Job{}, false, errAction
+			}
+		case !strings.HasPrefix(args[i], "-") && file == "":
+			file = args[i]
+		default:
+			return Job{}, false, errors.New("invalid action options; see keyper --help")
+		}
+	}
+	if file == "" || allow && !approve {
+		return Job{}, false, errors.New("provide an action file; --allow-plaintext requires --approve")
+	}
+	files := []string{file}
+	if script != "" {
+		files = append(files, "--script", script)
+	}
+	j, err := importAction(files)
+	j.AllowPlaintext = allow
+	return j, approve, err
+}
+
+func confirmReview(j *Job, r Review, in io.Reader, out io.Writer) error {
+	fmt.Fprintf(out, "Review action %s (%s) • %s\n%s\n", j.Name, r.Type, r.Digest, r.Source)
+	if r.Type == "python" {
+		fmt.Fprintln(out, "Python executes as your OS account. Review the full script.")
+	}
+	if len(r.Inject) > 0 {
+		fmt.Fprintf(out, "TRUSTED PYTHON: receives plaintext fields [%s] and can send or store them without URL restrictions.\n", strings.Join(r.Inject, ", "))
+		if !j.AllowPlaintext {
+			return errors.New("review the script, then approve with --allow-plaintext to grant access")
+		}
+	}
+	strict := r.Type == "command" || len(r.Inject) > 0
+	if strict {
+		fmt.Fprint(out, "TRUSTED PROGRAM: receives plaintext credentials. Type the exact action name to approve: ")
+	} else {
+		fmt.Fprint(out, "Review destination and data. Approve? [Y/n] ")
+	}
+	line, err := bufio.NewReader(in).ReadString('\n')
+	answer := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
+	if err != nil || strict && answer != j.Name || !strict && answer != "" && !strings.EqualFold(answer, "y") {
+		return errors.New("cancelled; no changes saved")
+	}
+	j.Digest, j.Updated, j.Confirm = r.Digest, r.Updated, answer
+	return nil
+}
+
+func managePolicy(v *Vault, args []string) (any, error) {
+	op, name := arg(args, 0), arg(args, 1)
+	if op == "list" {
+		c, err := catalog(v)
+		if c.Policies == nil {
+			c.Policies = map[string]Policy{}
+		}
+		return c.Policies, err
+	}
+	j := Job{Op: "policy." + op, Name: name}
+	if !validName.MatchString(name) {
+		return nil, invalid
+	}
+	switch op {
+	case "add":
+		opts := map[string]string{"--credential": "", "--host": "", "--method": "", "--field": "token", "--header": "authorization", "--path": ""}
+		seen := map[string]bool{}
+		for i := 2; i < len(args); i += 2 {
+			k := args[i]
+			if _, ok := opts[k]; !ok || seen[k] || arg(args, i+1) == "" || strings.HasPrefix(args[i+1], "--") {
+				return nil, errors.New("invalid policy options; see keyper --help")
+			}
+			seen[k] = true
+			opts[k] = args[i+1]
+		}
+		j.Policy = Policy{Name: name, Credential: opts["--credential"], Host: strings.ToLower(opts["--host"]), Method: strings.ToUpper(opts["--method"]), Field: opts["--field"], Header: strings.ToLower(opts["--header"]), Path: opts["--path"]}
+	case "disable":
+		if len(args) != 2 {
+			return nil, errAction
+		}
+	default:
+		return nil, errors.New("use policy add, list or disable")
+	}
+	pw, err := secret("Vault password")
+	if err != nil {
+		return nil, err
+	}
+	keys, err := v.auth(pw)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(keys)
+	if op == "add" {
+		s, _, err := v.read(keys[:32])
+		if err != nil {
+			return nil, err
+		}
+		if err = j.Policy.check(&s); err != nil {
+			return nil, err
+		}
+		data, _ := json.MarshalIndent(j.Policy, "", "  ")
+		fmt.Fprintf(os.Stderr, "Auto-approve matching HTTPS requests. An omitted path grants ALL paths.\n%s\nType the rule name to enable: ", data)
+		answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil || strings.TrimRight(answer, "\r\n") != name {
+			return nil, errors.New("cancelled")
+		}
 	}
 	return v.admin(j, keys)
 }

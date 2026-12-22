@@ -103,7 +103,9 @@ func TestTrustedPython(t *testing.T) {
 		must(t, err)
 		digest, err := fingerprint(a, j.Source)
 		must(t, err)
-		return Job{Op: "action.approve", Name: j.Name, Digest: digest}
+		state, _, err := v.read(keys[:32])
+		must(t, err)
+		return Job{Op: "action.approve", Name: j.Name, Digest: digest, Updated: state.Items[a.Credential].Updated, Confirm: j.Name}
 	}
 	approval := save(job)
 	if _, err = v.admin(approval, keys); err == nil {

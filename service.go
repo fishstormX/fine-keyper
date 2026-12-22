@@ -26,6 +26,10 @@ import (
 var files embed.FS
 
 type Job struct {
+	Policy         Policy            `json:"-"`
+	Previous       Binding           `json:"-"`
+	Updated        string            `json:"updated,omitempty"`
+	Confirm        string            `json:"confirm,omitempty"`
 	Op             string            `json:"op"`
 	Name           string            `json:"name"`
 	Item           Credential        `json:"item"`
@@ -63,9 +67,14 @@ func (v *Vault) admin(j Job, keys []byte) (any, error) {
 			} else {
 				e.Disabled = j.Op == "disable"
 				s.Items[j.Name] = e
+				if e.Disabled {
+					s.revoke(j.Name)
+				}
 			}
-		case "action.save", "action.approve", "action.disable", "action.delete":
-			return s.action(strings.TrimPrefix(j.Op, "action."), j.Name, j.Source, j.Digest, j.AllowPlaintext)
+		case "action.save", "action.approve", "action.import", "action.disable", "action.delete":
+			return s.action(j)
+		case "policy.add", "policy.disable":
+			return s.policy(j)
 		default:
 			return errors.New("unsupported operation")
 		}
@@ -84,6 +93,22 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 	if j.Op == "ready" {
 		return len(key) == 32, nil
 	}
+	if err := v.drain(key); err != nil {
+		return nil, err
+	}
+	if j.Op == "action.request" {
+		a, err := parse(j.Source)
+		if err != nil {
+			return nil, err
+		}
+		var d Decision
+		err = v.change(key, func(s *State) error {
+			var err error
+			d, err = s.request(a, j.Source)
+			return err
+		})
+		return d, err
+	}
 	if j.Op == "run" {
 		return v.run(key, j.Name, j.Values)
 	}
@@ -99,12 +124,11 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 		if !ok {
 			return nil, errAction
 		}
-		a, err := parse(b.Source)
-		if err != nil {
+		review, err := s.review(j.Name, b.Source)
+		if review.Source == "" {
 			return nil, err
 		}
-		hash, err := fingerprint(a, b.Source)
-		return map[string]any{"source": b.Source, "digest": hash, "type": a.Type, "inject": a.Inject}, err
+		return review, nil
 	}
 	return nil, errors.New("unsupported operation")
 }
@@ -128,6 +152,9 @@ func (h *serviceHost) unlock(password string) (string, error) {
 		return "", err
 	}
 	defer clear(keys)
+	if err = h.v.drain(keys[:32]); err != nil {
+		return "", err
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, err = h.v.db.Exec("UPDATE vault SET locked=0"); err != nil {
@@ -171,11 +198,19 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	if len(key) != 32 || h.v.isLocked() {
 		return nil, locked
 	}
-	if j.Op == "ready" || j.Op == "list" || j.Op == "run" || ui && j.Op == "review" {
+	if j.Op == "ready" || j.Op == "list" || j.Op == "run" || j.Op == "action.request" || ui && j.Op == "review" {
 		return h.v.use(j, key)
 	}
 	if !ui {
 		return nil, errors.New("management requires local sign-in")
+	}
+	// Never grant this capability to the on-disk CLI session token.
+	if j.Op == "action.save" || j.Op == "action.approve" {
+		err := h.v.change(key, func(s *State) error { return s.action(j) })
+		return map[string]bool{"ok": err == nil}, err
+	}
+	if j.Op == "policy.add" || j.Op == "policy.disable" {
+		return nil, errors.New("manage policies in the owner terminal")
 	}
 	if j.Op == "templates" {
 		return templates(), nil
@@ -294,9 +329,16 @@ func (v *Vault) serve(password string) error {
 	return nil
 }
 func (v *Vault) local(j Job) (any, error) {
+	data, err := v.dispatch(j)
+	if j.Op == "action.request" && err != nil && err.Error() == locked.Error() {
+		return v.enqueue(j.Source)
+	}
+	return data, err
+}
+func (v *Vault) dispatch(j Job) (any, error) {
 	if e, ok := v.running(); ok && j.Op != "review" {
 		// CLI RPC never transports a password or accepts administrative writes.
-		if j.Password != "" || j.Op != "ready" && j.Op != "list" && j.Op != "run" && j.Op != "lock" {
+		if j.Password != "" || j.Op != "ready" && j.Op != "list" && j.Op != "run" && j.Op != "action.request" && j.Op != "lock" {
 			return nil, locked
 		}
 		b, _ := json.Marshal(j)

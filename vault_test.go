@@ -178,12 +178,14 @@ func TestRequestBoundaries(t *testing.T) {
 		a, err := parse(src)
 		must(t, err)
 		save := func() error {
-			return v.change(k[:32], func(s *State) error { return s.action("save", a.Name, src, "", false) })
+			return v.change(k[:32], func(s *State) error { return s.action(Job{Op: "action.save", Name: a.Name, Source: src}) })
 		}
 		approve := func() error {
 			fp, err := fingerprint(a, src)
 			must(t, err)
-			return v.change(k[:32], func(s *State) error { return s.action("approve", a.Name, "", fp, false) })
+			return v.change(k[:32], func(s *State) error {
+				return s.action(Job{Op: "action.approve", Name: a.Name, Digest: fp, Updated: s.Items[a.Credential].Updated})
+			})
 		}
 		must(t, save())
 		if _, err = v.run(k[:32], a.Name, nil); err == nil {
@@ -213,7 +215,7 @@ func TestChild(t *testing.T) {
 		return
 	}
 	b, _ := io.ReadAll(os.Stdin)
-	if os.Getenv("TEST_SECRET") != fixture || string(b) != fixture || os.Getenv("PARENT_SECRET") != "" {
+	if os.Getenv("TEST_SECRET") != "" || string(b) != fixture || os.Getenv("PARENT_SECRET") != "" {
 		os.Exit(2)
 	}
 	os.Stdout.WriteString("ok")
@@ -223,9 +225,13 @@ func TestCommand(t *testing.T) {
 	t.Setenv("PARENT_SECRET", "private")
 	bin, err := os.Executable()
 	must(t, err)
-	a := Action{Program: bin, Args: []string{"-test.run=^TestChild$"}, Env: map[string]string{"KEYPER_TEST_MODE": "child", "TEST_SECRET": "{{secret.token}}"}, Stdin: "{{secret.token}}"}
+	a := Action{Program: bin, Args: []string{"-test.run=^TestChild$"}, Env: map[string]string{"KEYPER_TEST_MODE": "child"}, Stdin: "{{secret.token}}"}
 	out, err := command(context.Background(), a, map[string]string{"token": fixture}, nil)
 	must(t, err)
+	a.Env["TEST_SECRET"] = "{{secret.token}}"
+	if _, err = command(context.Background(), a, map[string]string{"token": fixture}, nil); err == nil {
+		t.Fatal("secret passed via environment")
+	}
 	if out != "ok" {
 		t.Fatal("wrong child result")
 	}

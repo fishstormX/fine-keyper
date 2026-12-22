@@ -19,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -63,7 +62,7 @@ const maxOutput = 2 << 20
 
 func parse(source string) (Action, error) {
 	var a Action
-	if len(source) > 256<<10 || strings.ContainsAny(source, "\x1b\u202e\u202d\u2066\u2067\u2068\u2069") {
+	if len(source) > 256<<10 || strings.Contains(strings.ReplaceAll(source, "\r\n", ""), "\r") || strings.ContainsAny(source, "\x1b\u202e\u202d\u2066\u2067\u2068\u2069") {
 		return a, errAction
 	}
 	d := yaml.NewDecoder(strings.NewReader(source))
@@ -93,7 +92,10 @@ func parse(source string) (Action, error) {
 		if !filepath.IsAbs(a.Program) || len(a.Env) == 0 && a.Stdin == "" || a.Script != "" {
 			return a, errAction
 		}
-		for k := range a.Env {
+		for k, v := range a.Env {
+			if strings.Contains(v, "{{") {
+				return a, errors.New("command env must be static; pass credential fields through stdin")
+			}
 			if !fieldName.MatchString(k) {
 				return a, errAction
 			}
@@ -186,62 +188,43 @@ func fingerprint(a Action, source string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
-func (s *State) action(op, name, source, digest string, allowPlaintext bool) error {
-	b, ok := s.Actions[name]
-	switch op {
-	case "save":
-		a, err := parse(source)
+func (s *State) action(j Job) error {
+	b, ok := s.Actions[j.Name]
+	switch j.Op {
+	case "action.save", "action.import":
+		a, err := parse(j.Source)
 		if err != nil {
 			return err
 		}
-		if a.Name != name {
+		if a.Name != j.Name {
 			return errAction
 		}
-		s.Actions[name] = Binding{Source: source}
-	case "approve":
+		if j.Op == "action.import" && b != j.Previous {
+			return errors.New("action changed during review; nothing imported")
+		}
+		s.Actions[j.Name] = Binding{Source: j.Source}
+		s.record("action.save", j.Name)
+		if j.Op == "action.import" {
+			return s.approve(j)
+		}
+		return nil
+	case "action.approve":
+		return s.approve(j)
+	case "action.disable":
 		if !ok {
 			return errAction
 		}
-		a, err := parse(b.Source)
-		if err != nil {
-			return err
-		}
-		c, ok := s.Items[a.Credential]
-		if !ok || c.Mode != "managed" || c.Disabled {
-			return errors.New("bind an enabled managed credential first")
-		}
-		if len(a.Inject) > 0 && !allowPlaintext {
-			return errors.New("explicit approval required for plaintext Python access")
-		}
-		for _, field := range a.Inject {
-			if !slices.Contains(c.Fields, field) {
-				return errors.New("injected field missing from credential")
-			}
-		}
-		sum, err := fingerprint(a, b.Source)
-		if err != nil {
-			return err
-		}
-		if sum != digest {
-			return errors.New("action changed; review again")
-		}
-		b.Approved = sum
-		s.Actions[name] = b
-	case "disable":
+		b.Approved, b.Rule, b.Requested = "", "", false
+		s.Actions[j.Name] = b
+	case "action.delete":
 		if !ok {
 			return errAction
 		}
-		b.Approved = ""
-		s.Actions[name] = b
-	case "delete":
-		if !ok {
-			return errAction
-		}
-		delete(s.Actions, name)
+		delete(s.Actions, j.Name)
 	default:
 		return errAction
 	}
-	s.record("action."+op, name)
+	s.record(j.Op, j.Name)
 	return nil
 }
 
@@ -475,14 +458,10 @@ func (v *Vault) run(key []byte, name string, inputs map[string]string) (any, err
 	if !ok || b.Approved == "" {
 		return nil, errors.New("action not approved")
 	}
-	a, err := parse(b.Source)
-	if err != nil {
-		return nil, err
+	if !s.approved(name, b) {
+		return nil, errors.New("action or authorization changed; approve again")
 	}
-	sum, err := fingerprint(a, b.Source)
-	if err != nil || sum != b.Approved {
-		return nil, errors.New("action changed; approve again")
-	}
+	a, _ := parse(b.Source)
 	fields, err := s.fields(a.Credential, "managed", key)
 	if err != nil {
 		return nil, err

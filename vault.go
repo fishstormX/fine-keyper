@@ -52,42 +52,42 @@ type entry struct {
 	Sealed []byte
 }
 type Binding struct {
-	Source   string `json:"source"`
-	Approved string `json:"approved,omitempty"`
+	Source    string `json:"source"`
+	Approved  string `json:"approved,omitempty"`
+	Rule      string `json:"rule,omitempty"`
+	Requested bool   `json:"requested,omitempty"`
 }
 type Record struct {
-	At    string `json:"at"`
-	Event string `json:"event"`
-	Name  string `json:"name"`
+	At     string `json:"at"`
+	Event  string `json:"event"`
+	Rule   string `json:"rule,omitempty"`
+	Digest string `json:"digest,omitempty"`
+	Name   string `json:"name"`
 }
 type State struct {
-	Items   map[string]entry
-	Groups  []string
-	Actions map[string]Binding
-	Audit   []Record
+	InboxThrough int64
+	Items        map[string]entry
+	Groups       []string
+	Actions      map[string]Binding
+	Policies     map[string]Policy
+	Audit        []Record
 }
 type Catalog struct {
-	Items   []Credential       `json:"credentials"`
-	Groups  []string           `json:"groups"`
-	Actions map[string]Binding `json:"actions"`
-	Audit   []Record           `json:"audit"`
-	System  bool               `json:"system"`
+	Items    []Credential       `json:"credentials"`
+	Groups   []string           `json:"groups"`
+	Actions  map[string]Binding `json:"actions"`
+	Policies map[string]Policy  `json:"policies"`
+	Audit    []Record           `json:"audit"`
+	System   bool               `json:"system"`
 }
 
 func (s *State) catalog(system bool) Catalog {
-	c := Catalog{Items: []Credential{}, Groups: s.Groups, Actions: map[string]Binding{}, Audit: s.Audit, System: system}
+	c := Catalog{Items: []Credential{}, Groups: s.Groups, Actions: map[string]Binding{}, Policies: s.Policies, Audit: s.Audit, System: system}
 	// An SDK upgrade can invalidate an approval. Expose the review button
 	// again without modifying the stored action on a read.
 	for name, b := range s.Actions {
-		if b.Approved != "" {
-			a, err := parse(b.Source)
-			if err != nil {
-				b.Approved = ""
-			} else if a.Type != "command" {
-				if sum, err := fingerprint(a, b.Source); err != nil || sum != b.Approved {
-					b.Approved = ""
-				}
-			}
+		if !s.approved(name, b) {
+			b.Approved, b.Rule = "", ""
 		}
 		c.Actions[name] = b
 	}
@@ -98,7 +98,10 @@ func (s *State) catalog(system bool) Catalog {
 	return c
 }
 func (s *State) record(event, name string) {
-	s.Audit = append([]Record{{time.Now().UTC().Format(time.RFC3339), event, name}}, s.Audit...)
+	s.auditAction(event, name, "", "")
+}
+func (s *State) auditAction(event, name, rule, digest string) {
+	s.Audit = append([]Record{{At: time.Now().UTC().Format(time.RFC3339Nano), Event: event, Name: name, Rule: rule, Digest: digest}}, s.Audit...)
 	if len(s.Audit) > 500 {
 		s.Audit = s.Audit[:500]
 	}
@@ -163,6 +166,8 @@ func openVault(dir string) (*Vault, error) {
 	db.SetMaxOpenConns(1)
 	v := &Vault{db: db, dir: dir}
 	_, err = db.Exec(`PRAGMA busy_timeout=5000;
+ CREATE TABLE IF NOT EXISTS inbox_keys (id TEXT PRIMARY KEY, public BLOB, wrapped BLOB);
+ CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT,message BLOB);
  CREATE TABLE IF NOT EXISTS vault (slot INTEGER PRIMARY KEY CHECK(slot=1),id TEXT,salt BLOB,wrapped BLOB,system INTEGER,locked INTEGER,data BLOB,rev INTEGER)`)
 	if err == nil {
 		err = db.QueryRow("SELECT id,salt,wrapped,system FROM vault").Scan(&v.id, &v.salt, &v.wrapped, &v.system)
@@ -211,7 +216,7 @@ func (v *Vault) init(password string, portable bool) error {
 	v.salt = salt
 	v.wrapped = wrapped
 	v.system = system
-	return nil
+	return v.prepareInbox(keys[:32])
 }
 func (v *Vault) auth(password string) ([]byte, error) {
 	if v.id == "" {
@@ -222,6 +227,10 @@ func (v *Vault) auth(password string) ([]byte, error) {
 	raw, err := unseal(k, v.wrapped, "keys:"+v.id)
 	if err != nil || len(raw) != 64 {
 		return nil, badPassword
+	}
+	if err := v.prepareInbox(raw[:32]); err != nil {
+		clear(raw)
+		return nil, err
 	}
 	return raw, nil
 }
@@ -240,6 +249,10 @@ func (v *Vault) auto() ([]byte, error) {
 	key, err := b64.DecodeString(s)
 	if err != nil || len(key) != 32 {
 		return nil, locked
+	}
+	if err := v.prepareInbox(key); err != nil {
+		clear(key)
+		return nil, err
 	}
 	return key, nil
 }
@@ -344,10 +357,17 @@ func (s *State) put(c Credential, fields map[string]string, keys []byte, replace
 	return nil
 }
 func (s *State) revoke(name string) {
+	for k, p := range s.Policies {
+		if p.Credential == name && !p.Disabled {
+			p.Disabled = true
+			s.Policies[k] = p
+			s.record("policy.disable", k)
+		}
+	}
 	for k, b := range s.Actions {
 		a, err := parse(b.Source)
 		if err != nil || a.Credential == name {
-			b.Approved = ""
+			b.Approved, b.Rule = "", ""
 			s.Actions[k] = b
 		}
 	}
