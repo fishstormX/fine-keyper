@@ -20,6 +20,13 @@ import {
   Settings2,
   BookOpen,
 } from "lucide-react";
+import {
+  displayError,
+  languages,
+  preference,
+  systemLanguage,
+  translate,
+} from "./i18n";
 import "./style.css";
 
 type Item = {
@@ -82,24 +89,33 @@ async function request(op: string, data: object = {}) {
     },
     body: JSON.stringify({ ...data, op }),
     cache: "no-store",
+  }).catch(() => {
+    throw Error("local service unavailable");
   });
   const msg = await res.json().catch(() => null);
-  if (!res.ok) throw Error(msg?.error || "Local service unavailable");
+  if (!res.ok) throw Error(msg?.error || "local service unavailable");
   return msg;
 }
 function App() {
-  const [zh, lang] = useState(localStorage.lang === "zh");
+  const [selected, selectLanguage] = useState(preference);
+  const [system, setSystem] = useState(systemLanguage);
+  const lang = selected === "auto" ? system : selected;
+  useEffect(() => {
+    const update = () => setSystem(systemLanguage());
+    window.addEventListener("languagechange", update);
+    return () => window.removeEventListener("languagechange", update);
+  }, []);
   const [dark, theme] = useState(localStorage.theme === "dark");
-  const t = (en: string, cn: string) => (zh ? cn : en);
+  const t = translate(lang);
   const names = [
-    t("Credentials", "凭据"),
-    t("Groups", "分组"),
-    t("Actions", "操作"),
-    t("Templates", "模板"),
-    t("Activity", "使用记录"),
-    t("Agent Skills", "智能体技能"),
-    t("Settings", "设置"),
-    t("Pending actions", "待处理动作"),
+    t("Credentials"),
+    t("Groups"),
+    t("Actions"),
+    t("Templates"),
+    t("Activity"),
+    t("Agent Skills"),
+    t("Settings"),
+    t("Pending actions"),
   ];
   const [v, set] = useState<Vault>(),
     [templates, providers] = useState<Record<string, string>>({});
@@ -159,9 +175,9 @@ function App() {
     }
   }
   useEffect(() => {
-    document.documentElement.lang = zh ? "zh" : "en";
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : lang;
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-  }, [zh, dark]);
+  }, [lang, dark]);
   useEffect(() => {
     if (!v) return;
     const id = setInterval(() => {
@@ -178,18 +194,26 @@ function App() {
   }, [busy]);
   const modes = (
     <>
+      <label className="language-picker" title={t("Language")}>
+        <Globe aria-hidden="true" />
+        <select
+          aria-label={t("Language")}
+          value={selected}
+          onChange={(e) => {
+            localStorage.setItem("lang", e.target.value);
+            selectLanguage(preference());
+          }}
+        >
+          <option value="auto">{t("System language")}</option>
+          {Object.entries(languages).map(([code, name]) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
       <button
-        title={t("Language", "语言")}
-        onClick={() => {
-          localStorage.lang = zh ? "en" : "zh";
-          lang(!zh);
-        }}
-      >
-        <Globe />
-        {zh ? "EN" : "中文"}
-      </button>
-      <button
-        aria-label="Theme"
+        aria-label={t("Theme")}
         onClick={() => {
           localStorage.theme = dark ? "light" : "dark";
           theme(!dark);
@@ -201,7 +225,7 @@ function App() {
   );
   const auth = (
     <label>
-      {t("Vault password", "保险箱密码")}
+      {t("Vault password")}
       <input
         required
         name="password"
@@ -244,7 +268,7 @@ function App() {
           fields.map((_, i) => [str("key" + i), str("value" + i)]),
         );
         if (Object.keys(body.values as object).length !== fields.length)
-          throw Error(t("Duplicate field", "字段重复"));
+          throw Error("Duplicate field");
       }
       if (op === "action.save") {
         body.source = f.source;
@@ -254,7 +278,13 @@ function App() {
         body.digest = f.digest;
         body.updated = f.updated;
       }
-      if (op === "run") body.values = JSON.parse(str("inputs") || "{}");
+      if (op === "run") {
+        try {
+          body.values = JSON.parse(str("inputs") || "{}");
+        } catch {
+          throw Error("Invalid JSON input");
+        }
+      }
       const response = await request(op, body);
       if (op === "get" || op === "run") {
         show(JSON.stringify(response, null, 2));
@@ -265,7 +295,7 @@ function App() {
   }
   const warning = err && (
     <p className="warning" role="alert">
-      {err}
+      {displayError(lang, err)}
     </p>
   );
   if (!v)
@@ -275,17 +305,16 @@ function App() {
         <form onSubmit={submit}>
           <div className="brand">Fine Keyper</div>
           <Lock className="big" />
-          <h1>{t("Unlock your vault", "解锁保险箱")}</h1>
+          <h1>{t("Unlock your vault")}</h1>
           <p>
             {t(
               "Local to this device. Use the password you set with keyper init.",
-              "仅限本机。请输入初始化时设置的保险箱密码。",
             )}
           </p>
           {auth}
           {warning}
           <button className="primary" disabled={busy}>
-            {t("Unlock", "解锁")}
+            {t("Unlock")}
             <ArrowRight />
           </button>
         </form>
@@ -323,26 +352,26 @@ function App() {
     </button>
   );
   const titles: Record<string, string> = {
-    add: t("Add credential", "新增凭据"),
-    update: t("Replace all values", "覆盖所有字段"),
-    get: t("Reveal manual credential", "提取手动凭据"),
-    group: t("New group", "新建分组"),
-    delete: t("Delete credential", "删除凭据"),
-    enable: t("Enable", "启用"),
-    disable: t("Disable", "停用"),
-    "action.save": t("Save action draft", "保存操作草稿"),
-    "action.approve": t("Review and approve", "审核并批准"),
-    "action.disable": t("Revoke approval", "撤销批准"),
-    "action.delete": t("Delete action", "删除操作"),
-    run: t("Run action", "执行操作"),
-    result: t("Result", "结果"),
+    add: t("Add credential"),
+    update: t("Replace all values"),
+    get: t("Reveal manual credential"),
+    group: t("New group"),
+    delete: t("Delete credential"),
+    enable: t("Enable"),
+    disable: t("Disable"),
+    "action.save": t("Save action draft"),
+    "action.approve": t("Review and approve"),
+    "action.disable": t("Revoke approval"),
+    "action.delete": t("Delete action"),
+    run: t("Run action"),
+    result: t("Result"),
   };
   const editing = f?.op === "add" || f?.op === "update";
   return (
     <div className="app">
       <aside>
         <div className="brand">Fine Keyper</div>
-        <small>{t("WORKSPACE", "工作区")}</small>
+        <small>{t("WORKSPACE")}</small>
         <nav>
           {[0, 1, 2, 7, 3, 4, 5, 6].map((i) => {
             const label = names[i];
@@ -362,14 +391,14 @@ function App() {
         </nav>
         <div className="foot">
           <ShieldCheck />
-          {t("Local vault", "本地保险箱")}
+          {t("Local vault")}
         </div>
       </aside>
       <main>
         <header>
           <span>
             <i />
-            {t("Unlocked", "已解锁")}
+            {t("Unlocked")}
           </span>
           {modes}
           <button
@@ -382,7 +411,7 @@ function App() {
             }
           >
             <Lock />
-            {t("Lock", "锁定")}
+            {t("Lock")}
           </button>
         </header>
         <section>
@@ -390,7 +419,7 @@ function App() {
             <h1>{names[page]}</h1>
             {page === 7 && (
               <button disabled={busy} onClick={() => perform(load)}>
-                {t("Refresh", "刷新")}
+                {t("Refresh")}
               </button>
             )}
             {page < 3 && (
@@ -401,7 +430,7 @@ function App() {
                 }
               >
                 <Plus />
-                {[titles.add, titles.group, t("New action", "新建操作")][page]}
+                {[titles.add, titles.group, t("New action")][page]}
               </button>
             )}
           </div>
@@ -412,16 +441,13 @@ function App() {
                 <div className="search">
                   <Search />
                   <input
-                    placeholder={t(
-                      "Search names, tags or descriptions",
-                      "搜索名称、标签、说明",
-                    )}
+                    placeholder={t("Search names, tags or descriptions")}
                     value={q}
                     onChange={(e) => query(e.target.value)}
                   />
                 </div>
                 <select value={group} onChange={(e) => filter(e.target.value)}>
-                  <option value="">{t("All groups", "全部分组")}</option>
+                  <option value="">{t("All groups")}</option>
                   {v.groups.map((g) => (
                     <option key={g}>{g}</option>
                   ))}
@@ -432,13 +458,12 @@ function App() {
                   <KeyRound />
                   <h2>
                     {v.credentials.length
-                      ? t("No matches", "没有匹配结果")
-                      : t("Your first credential", "第一条凭据")}
+                      ? t("No matches")
+                      : t("Your first credential")}
                   </h2>
                   <p>
                     {t(
                       "Use Manual to retrieve a value later. Choose Managed for approved actions only.",
-                      "需要取回明文时选择手动模式。自动模式仅供已批准的操作使用。",
                     )}
                   </p>
                 </div>
@@ -456,28 +481,28 @@ function App() {
                       </div>
                       <em className={c.disabled ? "disabled" : c.mode}>
                         {c.disabled
-                          ? t("Disabled", "停用")
+                          ? t("Disabled")
                           : c.mode === "manual"
-                            ? t("Manual", "手动")
-                            : t("Managed", "自动")}
+                            ? t("Manual")
+                            : t("Managed")}
                       </em>
                     </div>
                     <p>{c.description || c.fields.join(" · ")}</p>
                     <div className="meta">
                       {c.tags?.map((x) => <span key={x}>#{x} </span>)}
-                      {new Date(c.updated).toLocaleDateString()}
+                      {new Date(c.updated).toLocaleDateString(lang)}
                     </div>
                     <div className="buttons">
-                      {btn("update", c.name, t("Replace", "覆盖"), c)}
+                      {btn("update", c.name, t("Replace"), c)}
                       {c.mode === "manual" &&
                         !c.disabled &&
-                        btn("get", c.name, t("Reveal", "提取"))}
+                        btn("get", c.name, t("Reveal"))}
                       {btn(
                         c.disabled ? "enable" : "disable",
                         c.name,
                         c.disabled ? titles.enable : titles.disable,
                       )}
-                      {btn("delete", c.name, t("Delete", "删除"))}
+                      {btn("delete", c.name, t("Delete"))}
                     </div>
                   </article>
                 ))}
@@ -506,17 +531,13 @@ function App() {
                 {page === 7
                   ? t(
                       "Requests and drafts cannot run until approved. Check the full source before approving.",
-                      "申请与草稿获批前都不能运行。请先核对完整内容。",
                     )
                   : t(
                       "Start with a template or add YAML. Editing revokes approval.",
-                      "从模板开始，或填入 YAML。编辑会撤销已有批准。",
                     )}
               </p>
               {page === 7 && !pending.length && (
-                <article>
-                  {t("No actions awaiting review.", "暂无待审核动作。")}
-                </article>
+                <article>{t("No actions awaiting review.")}</article>
               )}
               {(page === 7 ? pending : actions).map(([name, b]) => (
                 <article key={name}>
@@ -526,25 +547,19 @@ function App() {
                     <em className={b.approved ? "" : "manual"}>
                       {b.approved
                         ? b.rule
-                          ? t("Policy · ", "策略批准 · ") + b.rule
-                          : t("Approved", "已批准")
+                          ? t("Policy · ") + b.rule
+                          : t("Approved")
                         : b.requested
-                          ? t("Requested", "待审批申请")
-                          : t("Draft", "草稿")}
+                          ? t("Requested")
+                          : t("Draft")}
                     </em>
                   </div>
                   <div className="buttons">
-                    {btn(
-                      "action.save",
-                      name,
-                      t("Edit", "编辑"),
-                      undefined,
-                      b.source,
-                    )}
+                    {btn("action.save", name, t("Edit"), undefined, b.source)}
                     {b.approved ? (
                       <>
-                        {btn("run", name, t("Run", "运行"))}
-                        {btn("action.disable", name, t("Disable", "停用"))}
+                        {btn("run", name, t("Run"))}
+                        {btn("action.disable", name, t("Disable"))}
                       </>
                     ) : (
                       <button
@@ -558,10 +573,10 @@ function App() {
                           )
                         }
                       >
-                        {t("Review", "审核")}
+                        {t("Review")}
                       </button>
                     )}
-                    {btn("action.delete", name, t("Delete", "删除"))}
+                    {btn("action.delete", name, t("Delete"))}
                   </div>
                 </article>
               ))}
@@ -577,15 +592,12 @@ function App() {
                   </div>
                   <p>
                     {s.split("\n").find((x) => x.startsWith("url:")) ||
-                      t(
-                        "Fixed program · receives plaintext",
-                        "固定程序 · 接收明文",
-                      )}
+                      t("Fixed program · receives plaintext")}
                   </p>
                   {btn(
                     "action.save",
                     k + ".example",
-                    t("Use template", "使用模板"),
+                    t("Use template"),
                     undefined,
                     s,
                   )}
@@ -601,17 +613,17 @@ function App() {
                 <code>{a.event}</code>
                 {a.rule && (
                   <em>
-                    {t("Rule · ", "规则 · ")}
+                    {t("Rule · ")}
                     {a.rule}
                   </em>
                 )}
                 {a.digest && <code className="digest">{a.digest}</code>}
-                <span>{new Date(a.at).toLocaleString()}</span>
+                <span>{new Date(a.at).toLocaleString(lang)}</span>
               </div>
             ))}
           {page === 5 && (
             <article>
-              <h3>{t("Install the local Skill", "安装本地 Skill")}</h3>
+              <h3>{t("Install the local Skill")}</h3>
               <p>
                 Codex · Claude Code · Cursor · Antigravity · Pi · OpenCode · DSH
                 · Hermes
@@ -620,7 +632,6 @@ function App() {
               <p>
                 {t(
                   "Start a new agent session after installation. Only approved operations can run.",
-                  "安装后新建智能体会话，仅已批准的操作可执行。",
                 )}
               </p>
             </article>
@@ -629,13 +640,12 @@ function App() {
             <article>
               <h3>
                 {v.system
-                  ? t("System keyring configured", "已配置系统密钥库")
-                  : t("Password unlock", "密码解锁")}
+                  ? t("System keyring configured")
+                  : t("Password unlock")}
               </h3>
               <p>
                 {t(
                   "Lock to suspend automated use. Manual retrieval always requires your password.",
-                  "锁定后暂停自动用钥。手动提取始终需要密码。",
                 )}
               </p>
               <div className="buttons">{modes}</div>
@@ -657,7 +667,7 @@ function App() {
               <h2>{titles[f.op]}</h2>
               <button
                 type="button"
-                aria-label="Close"
+                aria-label={t("Close")}
                 disabled={busy}
                 onClick={close}
               >
@@ -666,7 +676,7 @@ function App() {
             </div>
             {["add", "group"].includes(f.op) ? (
               <label>
-                {t("Name", "名称")}
+                {t("Name")}
                 <input name="name" defaultValue={f.name} required />
               </label>
             ) : (
@@ -676,22 +686,22 @@ function App() {
               <>
                 <div className="pair">
                   <label>
-                    {t("Mode", "模式")}
+                    {t("Mode")}
                     <select
                       name="mode"
                       defaultValue={f.item?.mode}
                       disabled={!!f.item}
                     >
                       <option value="managed">
-                        {t("Managed · no reveal", "自动 · 不可提取")}
+                        {t("Managed · no reveal")}
                       </option>
                       <option value="manual">
-                        {t("Manual · retrievable", "手动 · 可提取")}
+                        {t("Manual · retrievable")}
                       </option>
                     </select>
                   </label>
                   <label>
-                    {t("Group", "分组")}
+                    {t("Group")}
                     <select
                       name="group"
                       defaultValue={f.item?.group || group || "default"}
@@ -703,24 +713,24 @@ function App() {
                   </label>
                 </div>
                 <label>
-                  {t("Description", "说明")}
+                  {t("Description")}
                   <input
                     name="description"
                     defaultValue={f.item?.description}
                   />
                 </label>
                 <label>
-                  {t("Tags, comma separated", "标签，逗号分隔")}
+                  {t("Tags, comma separated")}
                   <input name="tags" defaultValue={f.item?.tags?.join(",")} />
                 </label>
                 {fields.map((x, i) => (
                   <div className="pair" key={i}>
                     <label>
-                      {t("Field", "字段")}
+                      {t("Field")}
                       <input name={"key" + i} defaultValue={x} required />
                     </label>
                     <label>
-                      {t("Secret value", "密钥值")}
+                      {t("Secret value")}
                       <input
                         type="password"
                         autoComplete="new-password"
@@ -732,14 +742,14 @@ function App() {
                 ))}
                 <div className="buttons">
                   <button type="button" onClick={() => keys([...fields, ""])}>
-                    + {t("Add field", "增加字段")}
+                    + {t("Add field")}
                   </button>
                   {fields.length > 1 && (
                     <button
                       type="button"
                       onClick={() => keys(fields.slice(0, -1))}
                     >
-                      {t("Remove last", "移除末项")}
+                      {t("Remove last")}
                     </button>
                   )}
                 </div>
@@ -748,10 +758,7 @@ function App() {
             {f.op === "action.save" && (
               <>
                 <label>
-                  {t(
-                    "Import a YAML file or paste below",
-                    "导入 YAML 文件或在下方粘贴",
-                  )}
+                  {t("Import a YAML file or paste below")}
                   <input
                     type="file"
                     accept=".yaml,.yml"
@@ -761,9 +768,7 @@ function App() {
                       if (file)
                         void perform(async () => {
                           if (file.size > 256 * 1024)
-                            throw Error(
-                              t("File exceeds 256 KiB", "文件超过 256 KiB"),
-                            );
+                            throw Error("File exceeds 256 KiB");
                           const source = await file.text();
                           modal({ ...f, source });
                         });
@@ -773,7 +778,6 @@ function App() {
                 <label>
                   {t(
                     "Use references only. Saving replaces the action with the same YAML name and revokes its approval.",
-                    "仅使用密钥引用。保存会覆盖 YAML 中同名的动作，并撤销已有批准。",
                   )}
                   <textarea
                     rows={13}
@@ -791,21 +795,16 @@ function App() {
                   {f.type === "command"
                     ? t(
                         "This program receives plaintext credentials. Trust its arguments and dependencies.",
-                        "程序将接收明文凭据，确认信任参数与依赖。",
                       )
                     : f.type === "python"
                       ? t(
                           "Python runs with your OS permissions. Review all code.",
-                          "Python 使用当前用户权限执行，请检查全部代码。",
                         )
-                      : t(
-                          "Review the destination, method and data sent.",
-                          "请核对目标、方法和发送的数据。",
-                        )}
+                      : t("Review the destination, method and data sent.")}
                 </p>
                 <pre>{f.source}</pre>
                 {f.problem ? (
-                  <p className="warning">{f.problem}</p>
+                  <p className="warning">{displayError(lang, f.problem)}</p>
                 ) : (
                   <code>{f.digest}</code>
                 )}
@@ -814,14 +813,12 @@ function App() {
                     <p>
                       {t(
                         "Review the code and type the exact action name in a private terminal.",
-                        "请检查完整代码，在私人终端运行下方命令并逐字输入动作名。",
                       )}
                     </p>
                     {!!f.inject?.length && (
                       <p className="warning">
                         {t(
                           "This script can read, store or transmit these plaintext fields.",
-                          "该脚本能读取、保存或发送以下字段的明文。",
                         )}{" "}
                         <strong>{f.inject.join(", ")}</strong>
                       </p>
@@ -836,7 +833,7 @@ function App() {
             )}
             {f.op === "run" && (
               <label>
-                {t("Public inputs · JSON strings", "非敏感参数 · JSON 字符串")}
+                {t("Public inputs · JSON strings")}
                 <textarea name="inputs" defaultValue="{}" />
               </label>
             )}

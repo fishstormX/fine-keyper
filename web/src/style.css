@@ -414,7 +414,48 @@ textarea {
   height: 16px;
   accent-color: var(--accent);
 }
+label.language-picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  flex-direction: row;
+  gap: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.language-picker select {
+  width: auto;
+  margin: 0;
+  padding: 6px 2px;
+  font-size: 13px;
+  color: var(--fg);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.language-picker option {
+  background: var(--paper);
+}
 @media (max-width: 740px) {
+  header .language-picker {
+    padding: 10px;
+  }
+  header .language-picker select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+  }
+  header .language-picker:focus-within {
+    outline: 2px solid var(--accent);
+  }
+  .headline {
+    flex-wrap: wrap;
+  }
+  .login {
+    padding-top: 72px;
+  }
   .app {
     display: block;
   }

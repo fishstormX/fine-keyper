@@ -33,7 +33,50 @@ try {
   browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || undefined,
   });
+  const locales = [
+    ["en-US", "en", "Unlock your vault"],
+    ["zh-CN", "zh-CN", "解锁保险箱"],
+    ["ja-JP", "ja", "保管庫のロックを解除"],
+    ["ko-KR", "ko", "금고 잠금 해제"],
+    ["es-MX", "es", "Desbloquea tu bóveda"],
+    ["fr-CA", "fr", "Déverrouiller le coffre"],
+    ["de-DE", "en", "Unlock your vault"],
+  ];
+  for (const [locale, language, heading] of locales) {
+    const preview = await browser.newPage({
+      locale,
+      viewport: { width: 390, height: 844 },
+    });
+    preview.setDefaultTimeout(6500);
+    await preview.goto(address);
+    await preview.getByRole("heading", { name: heading }).waitFor();
+    await preview.locator(`html[lang="${language}"]`).waitFor();
+    const picker = preview.locator(".language-picker select");
+    assert.equal(await picker.inputValue(), "auto");
+    if (language === "fr") {
+      await preview.locator("[name=password]").fill("invalid-test-value");
+      await preview.getByRole("button", { name: "Déverrouiller" }).click();
+      await preview
+        .getByText("Mot de passe incorrect ou coffre endommagé")
+        .waitFor();
+      await picker.selectOption("ja");
+      await preview.reload();
+      await preview
+        .getByRole("heading", { name: "保管庫のロックを解除" })
+        .waitFor();
+      await picker.selectOption("auto");
+      await preview.getByRole("heading", { name: heading }).waitFor();
+    }
+    assert(
+      await preview.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      locale,
+    );
+    await preview.close();
+  }
   const page = await browser.newPage({
+    locale: "en-US",
     viewport: { width: 1240, height: 810 },
   });
   page.setDefaultTimeout(6500);
@@ -108,7 +151,10 @@ try {
     await dialog.getByRole("button", { name, exact: true }).click();
   };
   const tab = async (name) =>
-    page.locator("nav button").filter({ hasText: new RegExp("^" + name) }).click();
+    page
+      .locator("nav button")
+      .filter({ hasText: new RegExp("^" + name) })
+      .click();
   await tab("Templates");
   await page
     .locator("article")
@@ -200,8 +246,20 @@ try {
     await dialog.waitFor({ state: "hidden" });
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await click("中文");
-  await click("Theme");
+  for (const [, language] of locales.slice(0, 6)) {
+    await page
+      .locator("header .language-picker select")
+      .selectOption(language.split("-")[0]);
+    await page.locator(`html[lang="${language}"]`).waitFor();
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      language,
+    );
+  }
+  await page.locator("header .language-picker select").selectOption("zh");
+  await click("主题");
   assert(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
