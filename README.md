@@ -36,7 +36,7 @@ $ keyper run github.example --json
 - **Two ways to store a credential.** Re-authenticate to reveal a Manual value, or choose Managed for action-only access. Group multiple named fields, add tags and rotate a set together.
 - **Review before running.** The approved YAML fixes the destination, method and authentication. Editing an action or replacing its credential revokes approval.
 - **Six starting templates.** GitHub, GitLab, OpenAI, HMAC, Python and a trusted command. Render headers, query parameters, form fields or JSON. Pass non-secret parameters at runtime.
-- **A local dashboard.** Search credentials, inspect an action, manage approvals and review activity. Light and dark themes, English and Chinese. No account or hosted service.
+- **A local dashboard.** Search credentials, inspect an action, manage approvals and review activity. Choose light or dark mode and one of six languages. No account or hosted service.
 - **One portable Skill.** Install the same instructions for eight agent clients. The CLI also works on its own.
 - **Unattended operation.** The local OS keyring can unlock the managed compartment. A password works when a keyring is unavailable.
 
@@ -73,6 +73,8 @@ The installers use `fkeyper` if `keyper` is occupied. Use the printed executable
 keyper init
 keyper ui
 ```
+
+The CLI and native dialogs follow the system language. The dashboard follows your browser unless you select a language using the globe menu. Choose **System language** to return to automatic selection. Supported languages are English, Simplified Chinese, Japanese, Korean, Spanish and French. Use `KEYPER_LANG` (`en`, `zh`, `ja`, `ko`, `es`, `fr`) to override the CLI and native dialogs.
 
 On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux, SSH and headless sessions use the terminal for password entry.
 
@@ -134,7 +136,7 @@ keyper --role codex permissions key.use --json
 keyper --role codex run github.example --wait --timeout 300
 ```
 
-The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
+The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Check whether the request covers one run or future calls. Open **Details** for inputs, fingerprint, ticket ID and source. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
 

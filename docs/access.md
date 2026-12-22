@@ -43,13 +43,17 @@ keyper --role codex run github.example --wait --timeout 300
 
 A new request first saves a pending ticket. If the vault can review it, a built-in HTTPS proposal requiring manual review opens a native dialog immediately on the owner's desktop. The same applies to each HTTPS run with `key.use: ask`. This works directly with an available OS keyring or through the existing unlocked service. No watcher is needed. For a service call, the owner decides on the service desktop. A socket caller cannot send an approval through the prompt. With access configured only `ask` triggers this dialog. A proposal under `allow` still needs a matching policy or separate manual approval.
 
-Check the caller, action, destination, method, credential name, public inputs, fingerprint and full source. Never put secrets in inputs or source. The approval dialog never asks for a password.
+The heading distinguishes permission for **future calls** from a **single request**. Check the caller, action, HTTPS host, method and credential name in the summary. Open **Details** to check the exact path, public inputs, fingerprint, ticket ID and full source before approving. Expanding or collapsing details keeps the same ticket and timeout. Linux with Zenity switches views within that timeout. Never put secrets in inputs or source. The approval dialog never asks for a password.
 
 - **Approve** records a manual approval. An action request returns `approved`. A run continues immediately and spends its ticket once. A changed action or credential invalidates the review. The CLI also checks the submitted file and any separate script again before accepting a native approval.
 - **Reject** fails the command and records `rejected`.
 - **Later**, closing the window and timeout return `pending` with the ticket ID. The window waits up to two minutes, bounded by the requested timeout and ticket expiry. A decision ends the wait.
 
 When there is no dialog, the command returns the pending ticket immediately unless you specify `--wait`. The default wait is 300 seconds. A timeout **does not cancel the request**. Check status before retrying. Tickets expire 15 minutes after submission. Up to 256 tickets are retained. An expired proposal can remain as a draft. With no access settings, a locked vault can accept a sealed proposal before it can assign a ticket. Unlock it and check the action list.
+
+### Language
+
+Native dialogs use the language of the process showing them. With a service, this is the owner's service, including for requests from a different account. Set `KEYPER_LANG` before starting the service to override its system language. Supported values are `en`, `zh`, `ja`, `ko`, `es` and `fr`. Regional variants use their base language. English is the fallback. The dashboard remembers a manual choice in each browser. Its **System language** option follows browser preferences.
 
 ### Desktop and terminal input
 
