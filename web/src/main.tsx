@@ -1,6 +1,7 @@
 import { useState, useEffect, FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Inbox,
   KeyRound,
   Folder,
   Zap,
@@ -31,12 +32,23 @@ type Item = {
   disabled: boolean;
   updated: string;
 };
-type Action = { source: string; approved?: string };
+type Action = {
+  source: string;
+  approved?: string;
+  requested?: boolean;
+  rule?: string;
+};
 type Vault = {
   credentials: Item[];
   groups: string[];
   actions: Record<string, Action>;
-  audit: { at: string; event: string; name: string }[];
+  audit: {
+    at: string;
+    event: string;
+    name: string;
+    rule?: string;
+    digest?: string;
+  }[];
   system: boolean;
 };
 type Form = {
@@ -45,10 +57,21 @@ type Form = {
   item?: Item;
   source?: string;
   digest?: string;
+  updated?: string;
+  problem?: string;
   type?: string;
   inject?: string[];
 };
-const icon = [KeyRound, Folder, Zap, Boxes, History, BookOpen, Settings2];
+const icon = [
+  KeyRound,
+  Folder,
+  Zap,
+  Boxes,
+  History,
+  BookOpen,
+  Settings2,
+  Inbox,
+];
 let token = "";
 async function request(op: string, data: object = {}) {
   const res = await fetch("/api", {
@@ -76,6 +99,7 @@ function App() {
     t("Activity", "使用记录"),
     t("Agent Skills", "智能体技能"),
     t("Settings", "设置"),
+    t("Pending actions", "待处理动作"),
   ];
   const [v, set] = useState<Vault>(),
     [templates, providers] = useState<Record<string, string>>({});
@@ -101,6 +125,7 @@ function App() {
   function jump(i: number) {
     close();
     go(i);
+    if (i === 7 || i === 2 || i === 4) void perform(load);
     query("");
     filter("");
   }
@@ -201,7 +226,7 @@ function App() {
       const { op, name } = f;
       const body: Record<string, unknown> = {
         name: str("name") || name,
-        password: str("password"),
+        ...(data.has("password") ? { password: str("password") } : {}),
       };
       if (op === "add" || op === "update") {
         body.item = {
@@ -221,9 +246,14 @@ function App() {
         if (Object.keys(body.values as object).length !== fields.length)
           throw Error(t("Duplicate field", "字段重复"));
       }
-      if (op === "action.save") body.source = str("source");
+      if (op === "action.save") {
+        body.source = f.source;
+        body.name = "";
+      }
       if (op === "action.approve") {
         body.digest = f.digest;
+        body.updated = f.updated;
+        body.confirm = str("confirm");
         body.allowPlaintext = data.has("allowPlaintext");
       }
       if (op === "run") body.values = JSON.parse(str("inputs") || "{}");
@@ -272,11 +302,16 @@ function App() {
         .includes(q.toLowerCase()),
   );
   const actions = Object.entries(v.actions);
+  const pending = actions.filter(([, b]) => !b.approved);
   const counts = [
     v.credentials.length,
     v.groups.length,
     actions.length,
     Object.keys(templates).length,
+    undefined,
+    undefined,
+    undefined,
+    pending.length,
   ];
   const btn = (
     op: string,
@@ -311,7 +346,8 @@ function App() {
         <div className="brand">Fine Keyper</div>
         <small>{t("WORKSPACE", "工作区")}</small>
         <nav>
-          {names.map((label, i) => {
+          {[0, 1, 2, 7, 3, 4, 5, 6].map((i) => {
+            const label = names[i];
             const Icon = icon[i];
             return (
               <button
@@ -354,6 +390,11 @@ function App() {
         <section>
           <div className="headline">
             <h1>{names[page]}</h1>
+            {page === 7 && (
+              <button disabled={busy} onClick={() => perform(load)}>
+                {t("Refresh", "刷新")}
+              </button>
+            )}
             {page < 3 && (
               <button
                 className="primary"
@@ -425,9 +466,7 @@ function App() {
                     </div>
                     <p>{c.description || c.fields.join(" · ")}</p>
                     <div className="meta">
-                      {c.tags?.map((x) => (
-                        <span key={x}>#{x} </span>
-                      ))}
+                      {c.tags?.map((x) => <span key={x}>#{x} </span>)}
                       {new Date(c.updated).toLocaleDateString()}
                     </div>
                     <div className="buttons">
@@ -463,23 +502,37 @@ function App() {
                 <ArrowRight />
               </button>
             ))}
-          {page === 2 && (
+          {(page === 2 || page === 7) && (
             <>
               <p>
-                {t(
-                  "Start with a template or add YAML. Editing revokes approval.",
-                  "从模板开始，或填入 YAML。编辑会撤销已有批准。",
-                )}
+                {page === 7
+                  ? t(
+                      "Requests and drafts cannot run until approved. Check the full source before approving.",
+                      "申请与草稿获批前都不能运行。请先核对完整内容。",
+                    )
+                  : t(
+                      "Start with a template or add YAML. Editing revokes approval.",
+                      "从模板开始，或填入 YAML。编辑会撤销已有批准。",
+                    )}
               </p>
-              {actions.map(([name, b]) => (
+              {page === 7 && !pending.length && (
+                <article>
+                  {t("No actions awaiting review.", "暂无待审核动作。")}
+                </article>
+              )}
+              {(page === 7 ? pending : actions).map(([name, b]) => (
                 <article key={name}>
                   <div className="row">
                     <Zap />
                     <h3>{name}</h3>
-                    <em>
+                    <em className={b.approved ? "" : "manual"}>
                       {b.approved
-                        ? t("Approved", "已批准")
-                        : t("Draft", "草稿")}
+                        ? b.rule
+                          ? t("Policy · ", "策略批准 · ") + b.rule
+                          : t("Approved", "已批准")
+                        : b.requested
+                          ? t("Requested", "待审批申请")
+                          : t("Draft", "草稿")}
                     </em>
                   </div>
                   <div className="buttons">
@@ -548,6 +601,13 @@ function App() {
                 <CircleCheck />
                 {a.name}
                 <code>{a.event}</code>
+                {a.rule && (
+                  <em>
+                    {t("Rule · ", "规则 · ")}
+                    {a.rule}
+                  </em>
+                )}
+                {a.digest && <code className="digest">{a.digest}</code>}
                 <span>{new Date(a.at).toLocaleString()}</span>
               </div>
             ))}
@@ -606,13 +666,13 @@ function App() {
                 <X />
               </button>
             </div>
-            {["add", "group", "action.save"].includes(f.op) ? (
+            {["add", "group"].includes(f.op) ? (
               <label>
                 {t("Name", "名称")}
                 <input name="name" defaultValue={f.name} required />
               </label>
             ) : (
-              <h3>{f.name}</h3>
+              f.op !== "action.save" && <h3>{f.name}</h3>
             )}
             {editing && (
               <>
@@ -688,18 +748,44 @@ function App() {
               </>
             )}
             {f.op === "action.save" && (
-              <label>
-                {t(
-                  "YAML · match the name above. Use references only.",
-                  "YAML · 名称需与上方一致，密钥仅用引用。",
-                )}
-                <textarea
-                  rows={13}
-                  name="source"
-                  defaultValue={f.source}
-                  required
-                />
-              </label>
+              <>
+                <label>
+                  {t(
+                    "Import a YAML file or paste below",
+                    "导入 YAML 文件或在下方粘贴",
+                  )}
+                  <input
+                    type="file"
+                    accept=".yaml,.yml"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file)
+                        void perform(async () => {
+                          if (file.size > 256 * 1024)
+                            throw Error(
+                              t("File exceeds 256 KiB", "文件超过 256 KiB"),
+                            );
+                          const source = await file.text();
+                          modal({ ...f, source });
+                        });
+                    }}
+                  />
+                </label>
+                <label>
+                  {t(
+                    "Use references only. Saving replaces the action with the same YAML name and revokes its approval.",
+                    "仅使用密钥引用。保存会覆盖 YAML 中同名的动作，并撤销已有批准。",
+                  )}
+                  <textarea
+                    rows={13}
+                    name="source"
+                    value={f.source || ""}
+                    onChange={(e) => modal({ ...f, source: e.target.value })}
+                    required
+                  />
+                </label>
+              </>
             )}
             {f.op === "action.approve" && (
               <>
@@ -720,7 +806,20 @@ function App() {
                         )}
                 </p>
                 <pre>{f.source}</pre>
-                <code>{f.digest}</code>
+                {f.problem ? (
+                  <p className="warning">{f.problem}</p>
+                ) : (
+                  <code>{f.digest}</code>
+                )}
+                {(f.type === "command" || !!f.inject?.length) && (
+                  <label>
+                    {t(
+                      "Type the exact action name to approve plaintext access",
+                      "逐字输入动作名以确认明文访问",
+                    )}
+                    <input required name="confirm" autoComplete="off" />
+                  </label>
+                )}
                 {!!f.inject?.length && (
                   <label className="warning consent">
                     <input name="allowPlaintext" type="checkbox" required />
@@ -745,8 +844,9 @@ function App() {
               <pre>{result}</pre>
             ) : (
               <>
-                {f.op !== "run" && auth}
-                <button className="primary" disabled={busy}>
+                {!["run", "action.save", "action.approve"].includes(f.op) &&
+                  auth}
+                <button className="primary" disabled={busy || !!f.problem}>
                   {titles[f.op]}
                 </button>
               </>

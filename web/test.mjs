@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
@@ -103,48 +103,99 @@ try {
   await confirm("Reveal manual credential");
   await page.getByText(fake, { exact: false }).waitFor();
   await click("Close");
-  await page.locator("nav button").nth(3).click();
+  const sessionClick = async (name) => {
+    assert.equal(await dialog.locator("[name=password]").count(), 0);
+    await dialog.getByRole("button", { name, exact: true }).click();
+  };
+  const tab = async (name) =>
+    page.locator("nav button").filter({ hasText: new RegExp("^" + name) }).click();
+  await tab("Templates");
   await page
     .locator("article")
     .filter({ hasText: "api.github.com" })
     .first()
     .getByRole("button")
     .click();
-  await confirm("Save action draft");
+  await sessionClick("Save action draft");
   await dialog.waitFor({ state: "hidden" });
-  await page.locator("nav button").nth(2).click();
+  await tab("Pending actions");
   await click("Review");
-  await confirm("Review and approve");
+  await sessionClick("Review and approve");
+  await page.getByText("No actions awaiting review.").waitFor();
+  await tab("Actions");
   await page.getByText("Approved", { exact: true }).waitFor();
   assert.equal(
     JSON.parse(cli("action", "list", "--json"))["github.example"].approved,
     true,
   );
+  const file = join(dir, "demo.yaml");
+  const source = cli("provider", "show", "github").replace(
+    "github.example",
+    "demo.yaml",
+  );
+  writeFileSync(file, source);
+  await click("New action");
+  await dialog.locator("input[type=file]").setInputFiles(file);
+  await page.waitForFunction(() =>
+    document.querySelector("textarea")?.value.includes("demo.yaml"),
+  );
+  await sessionClick("Save action draft");
+  await dialog.waitFor({ state: "hidden" });
+  await tab("Pending actions");
+  await click("Review");
+  assert.equal(await dialog.locator("pre").textContent(), source);
+  await sessionClick("Review and approve");
+  await page.getByText("No actions awaiting review.").waitFor();
+  assert.equal(
+    JSON.parse(cli("action", "list", "--json"))["demo.yaml"].approved,
+    true,
+  );
+  writeFileSync(file, source.replace("demo.yaml", "agent.request"));
+  assert.equal(
+    JSON.parse(cli("action", "request", file, "--json")).status,
+    "pending",
+  );
+  await click("Refresh");
+  await click("Review");
+  await sessionClick("Review and approve");
+  await page.getByText("No actions awaiting review.").waitFor();
+  assert.equal(
+    JSON.parse(cli("action", "list", "--json"))["agent.request"].approved,
+    true,
+  );
+  await tab("Actions");
   if (JSON.parse(cli("doctor", "--json")).python) {
     await click("New action");
-    await field("name", "local.python");
-    await field("source", [
-      "name: local.python",
-      "type: python",
-      "credential: github",
-      "inject: [token]",
-      "script: |",
-      "  def main(*, secrets):",
-      "      return sorted(secrets)",
-    ].join("\n"));
-    await confirm("Save action draft");
+
+    await field(
+      "source",
+      [
+        "name: local.python",
+        "type: python",
+        "credential: github",
+        "inject: [token]",
+        "script: |",
+        "  def main(*, secrets):",
+        "      return sorted(secrets)",
+      ].join("\n"),
+    );
+    await sessionClick("Save action draft");
     await dialog.waitFor({ state: "hidden" });
     await click("Review");
     const consent = dialog.getByRole("checkbox");
     await consent.waitFor();
-    await confirm("Review and approve");
-    const status = () => JSON.parse(cli("action", "list", "--json"))["local.python"];
+    await sessionClick("Review and approve");
+    const status = () =>
+      JSON.parse(cli("action", "list", "--json"))["local.python"];
     assert.equal(status().approved, false);
     await consent.check();
-    await confirm("Review and approve");
+    await field("confirm", "local.python");
+    await sessionClick("Review and approve");
     await dialog.waitFor({ state: "hidden" });
     assert.equal(status().plaintext, true);
-    assert.deepEqual(JSON.parse(cli("run", "local.python", "--json")), ["token"]);
+    assert.deepEqual(JSON.parse(cli("run", "local.python", "--json")), [
+      "token",
+    ]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await click("中文");

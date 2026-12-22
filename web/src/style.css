@@ -266,6 +266,11 @@ section > article,
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }
+.line .digest {
+  flex-basis: 100%;
+  order: 1;
+  color: var(--muted);
+}
 .line span,
 .meta,
 .row p {

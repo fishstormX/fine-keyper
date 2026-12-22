@@ -206,6 +206,13 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	}
 	// Never grant this capability to the on-disk CLI session token.
 	if j.Op == "action.save" || j.Op == "action.approve" {
+		if j.Op == "action.save" && j.Name == "" {
+			a, err := parse(j.Source)
+			if err != nil {
+				return nil, err
+			}
+			j.Name = a.Name
+		}
 		err := h.v.change(key, func(s *State) error { return s.action(j) })
 		return map[string]bool{"ok": err == nil}, err
 	}
