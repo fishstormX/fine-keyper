@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"path/filepath"
 	"time"
 )
@@ -20,11 +19,7 @@ func (v *Vault) claimDialog(id string) func() {
 	if _, err := hex.DecodeString(id); err != nil || len(id) != 24 {
 		return nil
 	}
-	path := filepath.Join(v.dir, ".prompt-"+id)
-	if os.Mkdir(path, 0700) != nil {
-		return nil
-	}
-	return func() { _ = os.Remove(path) }
+	return lockPrompt(filepath.Join(v.dir, ".prompt-"+id))
 }
 
 func reviewText(view Inspection) string {

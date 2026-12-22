@@ -154,6 +154,7 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 type endpoint struct {
 	Addr, Token string
 	PID         int
+	SourceCheck bool
 }
 type serviceHost struct {
 	v       *Vault
@@ -248,6 +249,9 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 			return s.action(j)
 		})
 		return map[string]bool{"ok": err == nil}, err
+	}
+	if j.Op == "action.import" {
+		return nil, errors.New("combined import requires the owner CLI")
 	}
 	if j.Op == "policy.add" || j.Op == "policy.disable" {
 		return nil, errors.New("manage policies in the owner terminal")
@@ -359,7 +363,7 @@ func (v *Vault) serve(password string) error {
 		return err
 	}
 	defer l.Close()
-	h := &serviceHost{v: v, ep: endpoint{l.Addr().String(), b64.EncodeToString(random(32)), os.Getpid()}}
+	h := &serviceHost{v: v, ep: endpoint{Addr: l.Addr().String(), Token: b64.EncodeToString(random(32)), PID: os.Getpid(), SourceCheck: true}}
 	if password != "" {
 		if _, err = h.unlock(password); err != nil {
 			return err
@@ -412,6 +416,9 @@ func (v *Vault) dispatch(j Job) (any, error) {
 		if j.Role != "" || j.Ticket != "" {
 			j.Op = "scoped." + j.Op
 		}
+		// Older services read a complete request before replying. Do not
+		// open a duplex stream until the service advertises support.
+		j.CheckSource = j.CheckSource && e.SourceCheck
 		b, _ := json.Marshal(j)
 		var body io.Reader = bytes.NewReader(b)
 		var check *io.PipeWriter

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -231,7 +232,7 @@ func TestSourceVerificationRPC(t *testing.T) {
 				}
 				return dialogResponse{Choice: "approve"}, nil
 			}
-			h := serviceHost{v: v, key: k[:32], ep: endpoint{Token: "local"}}
+			h := serviceHost{v: v, key: k[:32], ep: endpoint{Token: "local", SourceCheck: true}}
 			c, err := openVault(v.dir)
 			must(t, err)
 			defer c.db.Close()
@@ -317,5 +318,28 @@ func TestDashboardRequiresTerminalForCode(t *testing.T) {
 		if _, err = h.api(Job{Op: "action.approve", Name: a.Name, Confirm: a.Name, AllowPlaintext: true}, h.browser); err == nil || !strings.Contains(err.Error(), "terminal") {
 			t.Fatal("dashboard must refuse code grants")
 		}
+	}
+}
+
+func TestPromptLockSurvivesInterruption(t *testing.T) {
+	const id = "0123456789abcdef01234567"
+	if dir := os.Getenv("KEYPER_TEST_LOCK_DIR"); dir != "" {
+		v := Vault{dir: dir}
+		if v.claimDialog(id) == nil {
+			os.Exit(1)
+		}
+		os.Exit(0) // Exit without cleanup, like an interrupted command.
+	}
+	v := Vault{dir: t.TempDir()}
+	child := exec.Command(os.Args[0], "-test.run=^TestPromptLockSurvivesInterruption$")
+	child.Env = append(os.Environ(), "KEYPER_TEST_LOCK_DIR="+v.dir)
+	must(t, child.Run())
+	release := v.claimDialog(id)
+	if release == nil {
+		t.Fatal("interrupted dialog blocked recovery")
+	}
+	defer release()
+	if v.claimDialog(id) != nil {
+		t.Fatal("duplicate dialog")
 	}
 }
