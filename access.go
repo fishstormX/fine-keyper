@@ -196,8 +196,8 @@ func (v *Vault) configure(args []string) (any, error) {
 		raw, _ := yaml.Marshal(c)
 		fmt.Fprintln(os.Stderr, string(raw))
 	}
-	fmt.Fprintln(os.Stderr, "This replaces access settings and cancels outstanding requests.")
-	answer, err := secret("Type " + args[0] + " to confirm")
+	fmt.Fprintln(os.Stderr, tr("This replaces access settings and cancels outstanding requests."))
+	answer, err := secret(fmt.Sprintf(tr("Type %s to confirm"), args[0]))
 	if err != nil || answer != args[0] {
 		return nil, errors.New("cancelled")
 	}

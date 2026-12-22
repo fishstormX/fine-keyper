@@ -47,3 +47,8 @@ func nativeCommand(ctx context.Context) *exec.Cmd {
 	cmd.Dir = dir
 	return cmd
 }
+
+func systemLanguages() []string {
+	langs, _ := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	return langs
+}

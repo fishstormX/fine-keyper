@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 )
 
 func desktopAvailable() bool {
@@ -17,3 +18,12 @@ func desktopAvailable() bool {
 	return err == nil
 }
 func nativeCommand(context.Context) *exec.Cmd { return nil }
+
+func systemLanguages() []string {
+	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"} {
+		if value := os.Getenv(name); value != "" {
+			return strings.Split(value, ":")
+		}
+	}
+	return nil
+}

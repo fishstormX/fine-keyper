@@ -22,38 +22,50 @@ func (v *Vault) claimDialog(id string) func() {
 	return lockPrompt(filepath.Join(v.dir, ".prompt-"+id))
 }
 
-func reviewText(view Inspection) string {
+func reviewDialog(view Inspection, m messages) dialogRequest {
 	r := view.Review
 	if r == nil || r.Type != "http" || len(r.Inject) != 0 || r.Digest == "" || r.Problem != "" {
-		return ""
+		return dialogRequest{}
 	}
 	a, err := parse(r.Source)
 	if err != nil || a.Type != "http" || a.Name != view.Name || a.plaintext() {
-		return ""
+		return dialogRequest{}
 	}
 	target, err := url.Parse(a.URL)
 	if err != nil || target.Scheme != "https" || target.Host == "" {
-		return ""
+		return dialogRequest{}
 	}
-	var warning string
+	var title string
 	switch view.Op {
 	case "action.add":
-		warning = "Approve this saved action for future calls? Check the destination, fields and response scope."
+		title = m.text("Allow future calls?")
 	case "key.use":
-		warning = "Allow this request once? It may send data or change remote state."
+		title = m.text("Allow this request once?")
 	default:
-		return ""
+		return dialogRequest{}
 	}
-	inputs, _ := json.Marshal(view.Inputs)
-	return fmt.Sprintf("%s\n\nAction: %s (HTTP)\nTarget: %s %s\nCredential: %s\nCaller: %s  Role: %s\nInputs: %s\nSHA-256: %s\nTicket: %s\n\n%s", warning, a.Name, a.Method, target.Host, a.Credential, view.Actor.ID, view.Actor.Role, inputs, r.Digest, view.ID, r.Source)
+	caller := m.text("Caller") + "  " + view.Actor.ID
+	if view.Actor.Role != "" {
+		caller += "   ·   " + m.text("Role") + "  " + view.Actor.Role
+	}
+	summary := fmt.Sprintf("%s  https://%s\n%s  %s   ·   %s  %s\n%s\n\n%s",
+		a.Method, target.Host, m.text("Action"), a.Name, m.text("Credential"), a.Credential,
+		caller, m.text("This action can send data or make changes."))
+	var details string
+	if len(view.Inputs) > 0 {
+		inputs, _ := json.MarshalIndent(view.Inputs, "", "  ")
+		details = m.text("Inputs") + "\n" + string(inputs) + "\n\n"
+	}
+	details += fmt.Sprintf("SHA-256  %s\n%s  %s\n\n%s\n%s", r.Digest, m.text("Ticket"), view.ID, m.text("Source"), r.Source)
+	return dialogRequest{Title: title, Summary: summary, Review: details}
 }
 
 // This function is reachable only from a locally committed proposal or
 // a password-authenticated owner recovery pass. The decision is never
 // taken from an RPC field or from the submitting agent.
 func (v *Vault) promptTicket(view Inspection, seconds int, verify func() bool, call reviewCall) (string, error) {
-	text := reviewText(view)
-	if text == "" || v.dialog == nil {
+	request := reviewDialog(view, locale())
+	if request.Review == "" || v.dialog == nil {
 		return "", nil
 	}
 	limit := promptLimit
@@ -66,7 +78,7 @@ func (v *Vault) promptTicket(view Inspection, seconds int, verify func() bool, c
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	response, err := v.dialog(ctx, dialogRequest{Review: text})
+	response, err := v.dialog(ctx, request)
 	if ctx.Err() != nil {
 		return "later", nil
 	}

@@ -269,7 +269,7 @@ func reviewTicket(call reviewCall, id string, allowPlaintext bool) (any, error) 
 			return nil, err
 		}
 	} else {
-		fmt.Fprint(os.Stderr, "Approve this exact operation? [y/N] ")
+		fmt.Fprint(os.Stderr, tr("Approve this exact operation? [y/N]")+" ")
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil || !strings.EqualFold(strings.TrimSpace(line), "y") {
 			return nil, errors.New("cancelled")
@@ -280,7 +280,7 @@ func reviewTicket(call reviewCall, id string, allowPlaintext bool) (any, error) 
 }
 
 func (v *Vault) watchApprovals(call reviewCall) (any, error) {
-	fmt.Fprintln(os.Stderr, "Watching approval requests. Ctrl+C stops the reviewer.")
+	fmt.Fprintln(os.Stderr, tr("Watching approval requests. Ctrl+C stops the reviewer."))
 	wait, close, err := v.watchChanges(call)
 	if err != nil {
 		return nil, err
@@ -303,7 +303,7 @@ func (v *Vault) watchApprovals(call reviewCall) (any, error) {
 			seen[v.ID] = true
 			result, err := reviewTicket(call, v.ID, false)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				fmt.Fprintln(os.Stderr, localError(err.Error()))
 			} else if result != nil {
 				json.NewEncoder(os.Stdout).Encode(result)
 			}

@@ -25,9 +25,12 @@ var noWindow = errors.New("native input unavailable")
 var cancelled = errors.New("secure input cancelled")
 
 type dialogRequest struct {
-	Review  string `json:"review,omitempty"`
-	Prompt  string `json:"prompt,omitempty"`
-	Confirm bool   `json:"confirm,omitempty"`
+	Title   string   `json:"title,omitempty"`
+	Summary string   `json:"summary,omitempty"`
+	Labels  messages `json:"labels,omitempty"`
+	Review  string   `json:"review,omitempty"`
+	Prompt  string   `json:"prompt,omitempty"`
+	Confirm bool     `json:"confirm,omitempty"`
 }
 type dialogResponse struct {
 	Choice string   `json:"choice"`
@@ -55,20 +58,11 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 		if request.Review == "" {
 			return reply, noWindow
 		}
-		cmd := exec.CommandContext(ctx, "/usr/bin/zenity", "--text-info", "--title=Fine Keyper · HTTPS request", "--width=680", "--height=600", "--ok-label=Later", "--cancel-label=Cancel", "--extra-button=Reject", "--extra-button=Approve")
-		cmd.Stdin = strings.NewReader(request.Review)
-		raw, err := cmd.Output()
-		if err != nil && len(raw) == 0 && cmd.ProcessState == nil {
-			return reply, noWindow
-		}
-		reply.Choice = "later"
-		switch strings.TrimSpace(string(raw)) {
-		case "Approve":
-			reply.Choice = "approve"
-		case "Reject":
-			reply.Choice = "reject"
-		}
-		return reply, nil
+		return zenityReview(ctx, request)
+	}
+	request.Labels = messages{}
+	for _, key := range []string{"Details", "Hide details", "Later", "Approve", "Reject", "OK", "Cancel", "Value", "Confirm", "New vault password", "Confirm password", "Hidden input"} {
+		request.Labels[key] = tr(key)
 	}
 	cmd := nativeCommand(ctx)
 	if cmd == nil {
@@ -84,7 +78,42 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 	return reply, nil
 }
 
+// Zenity has no inline disclosure control. Redisplay the same ticket with
+// the requested detail level under the original deadline and prompt lock.
+func zenityReview(ctx context.Context, request dialogRequest) (dialogResponse, error) {
+	expanded := false
+	for ctx.Err() == nil {
+		body := request.Title + "\n\n" + request.Summary
+		width, height, toggle := "510", "245", tr("Details")
+		if expanded {
+			body += "\n\n" + request.Review
+			width, height, toggle = "680", "560", tr("Hide details")
+		}
+		cmd := exec.CommandContext(ctx, "/usr/bin/zenity", "--text-info", "--title=Fine Keyper", "--width="+width, "--height="+height, "--ok-label="+tr("Later"), "--cancel-label="+tr("Cancel"), "--extra-button="+toggle, "--extra-button="+tr("Reject"), "--extra-button="+tr("Approve"))
+		cmd.Stdin = strings.NewReader(body)
+		raw, err := cmd.Output()
+		if err != nil && (cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1) {
+			return dialogResponse{}, noWindow
+		}
+		switch strings.TrimSpace(string(raw)) {
+		case toggle:
+			expanded = !expanded
+		case tr("Approve"):
+			return dialogResponse{Choice: "approve"}, nil
+		case tr("Reject"):
+			return dialogResponse{Choice: "reject"}, nil
+		default:
+			return dialogResponse{Choice: "later"}, nil
+		}
+	}
+	return dialogResponse{Choice: "later"}, nil
+}
+
 func (v *Vault) input(prompt string, confirm bool) (string, error) {
+	// A user-defined field name (even "Confirm") is data, not a label.
+	if !fieldName.MatchString(prompt) {
+		prompt = tr(prompt)
+	}
 	if v.dialog != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), promptLimit)
 		defer cancel()
@@ -110,7 +139,7 @@ func (v *Vault) input(prompt string, confirm bool) (string, error) {
 	if err != nil || !confirm {
 		return p, err
 	}
-	again, err := secret("Confirm password")
+	again, err := secret(tr("Confirm password"))
 	if err != nil {
 		return "", err
 	}

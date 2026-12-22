@@ -16,20 +16,22 @@ import (
 )
 
 const version = "0.1.0-dev"
-const usage = `Fine Keyper • local credentials and approved actions
-  keyper init [--manual]            Create a vault (skip OS keyring with --manual)
-  keyper ui | unlock [--socket PATH] | lock         Local dashboard / foreground unlock / lock
-  keyper doctor | version           Inspect environment
+
+func usageText() string {
+	return `Fine Keyper • ` + tr("Local credentials and approved actions") + `
+  keyper init [--manual]            ` + tr("Create a vault (--manual skips the OS keyring)") + `
+  keyper ui | unlock [--socket PATH] | lock         ` + tr("Local dashboard / foreground unlock / lock") + `
+  keyper doctor | version           ` + tr("Inspect environment") + `
   keyper add NAME [--mode managed|manual] [--fields token,username]
                   [--group default] [--tags work,api] [--description TEXT]
-  keyper update NAME [same flags]   Replace all fields; invalidates approvals
+  keyper update NAME [...]          ` + tr("Replace all fields and revoke approvals") + `
   keyper list | get NAME | delete NAME | enable NAME | disable NAME
   keyper group list | group create NAME
   keyper provider list | provider show NAME
   keyper action list | show NAME | export NAME | delete NAME | disable NAME
   keyper action create NAME [--template github] [--credential NAME]
   keyper action import FILE [--script FILE.py] [--approve [--allow-plaintext]]
-  keyper action request FILE [--script FILE.py]   Submit without a password
+  keyper action request FILE [--script FILE.py]   ` + tr("Submit without a password") + `
   keyper policy add NAME --credential NAME --host HOST --method METHOD
                   [--path /exact] [--field token] [--header Authorization]
   keyper policy list | disable NAME
@@ -38,32 +40,36 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper access apply FILE.yaml | show | reset
   keyper permissions [OP] [--role NAME] [--socket PATH]
   keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
-  keyper approvals status ID | watch [--popup]  Optional recovery only
+  keyper approvals status ID | watch [--popup]  ` + tr("Optional recovery only") + `
   keyper audit list [--owner]
   keyper skill install|status|uninstall [--all | --agent NAME]
-Owner: --owner requires the vault password for local management. Use approvals list --reviewer on a delegated account.
-Select an assigned public role with --role NAME. Use --socket PATH for an OS-authenticated service.
-Use --wait [--timeout SECONDS] for proposals, managed writes and runs. Resume a run with --ticket ID.
-Eligible HTTPS requests prompt immediately on the owner desktop. No watcher required.
-macOS/Windows use native secure input. --terminal, SSH and headless sessions skip dialogs.
---json only formats output. Use --json --terminal for JSON without native dialogs.
-Code approval needs a terminal and exact name.
-approvals watch follows changes in a terminal. watch --popup reviews pending HTTPS tickets once.
-Import --approve validates and confirms once. Action test validates without sending. Run executes only approved actions.`
+` + strings.Join([]string{
+		tr("Use --owner with the vault password for local management. Delegated reviewers use approvals list --reviewer."),
+		tr("Select a role with --role NAME and an OS-authenticated service with --socket PATH."),
+		tr("Use --wait [--timeout SECONDS] to wait for approval. Resume a run with --ticket ID."),
+		tr("Eligible HTTPS requests prompt immediately on the owner desktop. No watcher required."),
+		tr("macOS/Windows use native secure input. --terminal, SSH and headless sessions skip dialogs."),
+		tr("--json only formats output. Use --json --terminal for JSON without native dialogs."),
+		tr("Code approval needs a terminal and exact name."),
+		tr("approvals watch follows changes in a terminal. watch --popup reviews pending HTTPS tickets once."),
+		tr("import --approve validates and confirms once. action test sends nothing. run requires approval."),
+		tr("Language follows the system. Override with KEYPER_LANG (en, zh, ja, ko, es, fr)."),
+	}, "\n")
+}
 
 func main() {
 	args := os.Args[1:]
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
-		fmt.Println(usage)
+		fmt.Println(usageText())
 		return
 	}
 	jsonMode := slices.Contains(args, "--json")
 	data, err := cli(args)
 	if err != nil {
 		if jsonMode {
-			json.NewEncoder(os.Stderr).Encode(map[string]string{"error": err.Error()})
+			json.NewEncoder(os.Stderr).Encode(map[string]string{"error": localError(err.Error())})
 		} else {
-			fmt.Fprintln(os.Stderr, err)
+			fmt.Fprintln(os.Stderr, localError(err.Error()))
 		}
 		os.Exit(1)
 	}
@@ -137,7 +143,7 @@ func cli(a []string) (any, error) {
 	op, name := arg(a, 0), arg(a, 1)
 	switch op {
 	case "", "help":
-		return usage, nil
+		return usageText(), nil
 	case "version", "--version":
 		return version, nil
 	case "skill":
@@ -558,21 +564,21 @@ func confirmReview(j *Job, r Review, in io.Reader, out io.Writer) error {
 	if f, ok := in.(*os.File); ok && !term.IsTerminal(int(f.Fd())) {
 		return errors.New("approval requires an interactive terminal")
 	}
-	fmt.Fprintf(out, "Review action %s (%s) • %s\n%s\n", j.Name, r.Type, r.Digest, r.Source)
+	fmt.Fprintf(out, "%s %s (%s) • %s\n%s\n", tr("Review action"), j.Name, r.Type, r.Digest, r.Source)
 	if r.Type == "python" {
-		fmt.Fprintln(out, "Python executes as your OS account. Review the full script.")
+		fmt.Fprintln(out, tr("Python executes as your OS account. Review the full script."))
 	}
 	if len(r.Inject) > 0 {
-		fmt.Fprintf(out, "TRUSTED PYTHON: receives plaintext fields [%s] and can send or store them without URL restrictions.\n", strings.Join(r.Inject, ", "))
+		fmt.Fprintf(out, "%s [%s]\n", tr("This Python script can store or send these plaintext fields anywhere."), strings.Join(r.Inject, ", "))
 		if !j.AllowPlaintext {
 			return errors.New("review the script, then approve with --allow-plaintext to grant access")
 		}
 	}
 	strict := r.Type != "http" || len(r.Inject) > 0
 	if strict {
-		fmt.Fprint(out, "Type the exact action name to approve: ")
+		fmt.Fprint(out, tr("Type the exact action name to approve")+": ")
 	} else {
-		fmt.Fprint(out, "Review destination and data. Approve? [Y/n] ")
+		fmt.Fprint(out, tr("Review destination and data. Approve? [Y/n]")+" ")
 	}
 	line, err := bufio.NewReader(in).ReadString('\n')
 	answer := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
@@ -647,7 +653,7 @@ func managePolicy(v *Vault, args []string) (any, error) {
 			return nil, err
 		}
 		data, _ := json.MarshalIndent(j.Policy, "", "  ")
-		fmt.Fprintf(os.Stderr, "Auto-approve matching HTTPS requests. An omitted path grants ALL paths.\n%s\nType the rule name to enable: ", data)
+		fmt.Fprintf(os.Stderr, "%s\n%s\n%s: ", tr("Auto-approve matching HTTPS requests. An omitted path grants ALL paths."), data, tr("Type the rule name to enable"))
 		if !term.IsTerminal(int(os.Stdin.Fd())) {
 			return nil, errors.New("policy approval requires an interactive terminal")
 		}

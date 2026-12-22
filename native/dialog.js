@@ -8,25 +8,55 @@ function run() {
     app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
     const alert = $.NSAlert.alloc.init
     alert.messageText = "Fine Keyper"
+    const t = req.labels
     const inputs = []
+    let controller
     if (req.review) {
-        alert.informativeText = "Check this HTTPS request before granting access."
-        const pane = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(0,0,540,340))
+        alert.messageText = "Fine Keyper · " + req.title
+        alert.informativeText = req.summary
+        alert.addButtonWithTitle(t.Later)
+        alert.addButtonWithTitle(t.Reject)
+        alert.addButtonWithTitle(t.Approve)
+        const toggle = $.NSButton.alloc.initWithFrame($.NSMakeRect(0,0,200,26))
+        toggle.bordered = false
+        toggle.alignment = $.NSTextAlignmentLeft
+        const pane = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(0,0,460,220))
         pane.hasVerticalScroller = true
-        const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0,0,515,340))
+        pane.borderType = $.NSBezelBorder
+        const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0,0,435,220))
         text.editable = false
         text.verticallyResizable = true
         text.textContainer.widthTracksTextView = true
+        text.font = $.NSFont.userFixedPitchFontOfSize(12)
         text.string = req.review
         pane.documentView = text
-        alert.accessoryView = pane
-        alert.addButtonWithTitle("Later")
-        alert.addButtonWithTitle("Reject")
-        alert.addButtonWithTitle("Approve")
+        let expanded = false
+        function layout() {
+            const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0,0,expanded ? 460 : 335,expanded ? 250 : 26))
+            toggle.title = expanded ? "▾ " + t["Hide details"] : "▸ " + t.Details
+            toggle.setFrameOrigin($.NSMakePoint(0, expanded ? 224 : 0))
+            view.addSubview(toggle)
+            if (expanded) view.addSubview(pane)
+            alert.accessoryView = view
+            alert.layout
+        }
+        ObjC.registerSubclass({
+            name: "KeyperDisclosure",
+            methods: {
+                "toggle:": {types:["void",["id"]], implementation:function() {
+                    expanded = !expanded
+                    layout()
+                }}
+            }
+        })
+        controller = $.KeyperDisclosure.alloc.init
+        toggle.target = controller
+        toggle.action = "toggle:"
+        layout()
     } else {
         alert.informativeText = req.prompt
         const pane = $.NSView.alloc.initWithFrame($.NSMakeRect(0,0,360,req.confirm ? 72 : 32))
-        const labels = req.confirm ? ["New vault password", "Confirm password"] : ["Hidden input"]
+        const labels = req.confirm ? [t["New vault password"], t["Confirm password"]] : [t["Hidden input"]]
         labels.forEach(function(label, i) {
             const field = $.NSSecureTextField.alloc.initWithFrame($.NSMakeRect(0,(labels.length-i-1)*38,360,28))
             field.placeholderString = label
@@ -35,8 +65,8 @@ function run() {
         })
         if (req.confirm) inputs[0].nextKeyView = inputs[1]
         alert.accessoryView = pane
-        alert.addButtonWithTitle("OK")
-        alert.addButtonWithTitle("Cancel")
+        alert.addButtonWithTitle(t.OK)
+        alert.addButtonWithTitle(t.Cancel)
         alert.window.initialFirstResponder = inputs[0]
     }
     alert.buttons.objectAtIndex(req.review ? 0 : 1).keyEquivalent = "\u001b"

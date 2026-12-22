@@ -384,7 +384,7 @@ func (v *Vault) serve(password string) error {
 		return err
 	}
 	defer os.Remove(v.endpoint())
-	fmt.Printf("Fine Keyper · http://%s\nKeep this terminal open. Ctrl+C stops the local service.\n", h.ep.Addr)
+	fmt.Printf("Fine Keyper · http://%s\n%s\n", h.ep.Addr, tr("Keep this terminal open. Ctrl+C stops the local service."))
 	srv := http.Server{Handler: h.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90*time.Second + promptLimit, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
