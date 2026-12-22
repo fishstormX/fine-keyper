@@ -15,6 +15,7 @@ import (
 )
 
 type clientOptions struct {
+	owner                bool
 	role, socket, ticket string
 	wait                 time.Duration
 }
@@ -51,6 +52,8 @@ func options(args []string) (clientOptions, []string, error) {
 				}
 				o.wait = time.Duration(n) * time.Second
 			}
+		case "--owner":
+			o.owner = true
 		case "--wait":
 			if o.wait == 0 {
 				o.wait = 300 * time.Second
@@ -58,6 +61,9 @@ func options(args []string) (clientOptions, []string, error) {
 		default:
 			words = append(words, opt)
 		}
+	}
+	if o.owner && (o.role != "" || o.socket != "" || o.wait != 0 || !slices.Contains([]string{"add", "update", "delete", "enable", "disable", "audit", "action"}, arg(words, 0)) || arg(words, 0) == "action" && !slices.Contains([]string{"delete", "disable"}, arg(words, 1))) {
+		return o, nil, forbidden
 	}
 	if o.ticket != "" && arg(words, 0) != "run" {
 		return o, nil, invalid
@@ -137,7 +143,7 @@ func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
 	if !validName.MatchString(name) {
 		return nil, invalid, true
 	}
-	if !v.remote && v.role == "" && !v.configured() {
+	if o.owner || !v.remote && v.role == "" && !v.configured() {
 		return nil, nil, false
 	}
 	rights, err := v.permissions()

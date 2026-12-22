@@ -39,8 +39,9 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper permissions [OP] [--role NAME] [--socket PATH]
   keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
   keyper approvals status ID | watch [--popup]
-  keyper audit list
+  keyper audit list [--owner]
   keyper skill install|status|uninstall [--all | --agent NAME]
+Owner: --owner requires the vault password for local management. Use approvals list --reviewer on a delegated account.
 Select an assigned public role with --role NAME. Use --socket PATH for an OS-authenticated service.
 Use --wait [--timeout SECONDS] for proposals, managed writes and runs. Resume a run with --ticket ID.
 Use --json for structured output. Management requires an interactive terminal.
@@ -263,6 +264,19 @@ func cli(a []string) (any, error) {
 		if op == "group" && name == "create" {
 			j.Name = arg(a, 2)
 			break
+		}
+		if op == "audit" && o.owner {
+			pw, err := secret("Vault password")
+			if err != nil {
+				return nil, err
+			}
+			keys, err := v.auth(pw)
+			if err != nil {
+				return nil, err
+			}
+			defer clear(keys)
+			s, _, err := v.read(keys[:32])
+			return s.Audit, err
 		}
 		c, err := catalog(v)
 		if err != nil {
@@ -560,6 +574,19 @@ func confirmReview(j *Job, r Review, in io.Reader, out io.Writer) error {
 func managePolicy(v *Vault, args []string) (any, error) {
 	op, name := arg(args, 0), arg(args, 1)
 	if op == "list" {
+		if v.configured() {
+			pw, err := secret("Vault password")
+			if err != nil {
+				return nil, err
+			}
+			keys, err := v.auth(pw)
+			if err != nil {
+				return nil, err
+			}
+			defer clear(keys)
+			s, _, err := v.read(keys[:32])
+			return s.Policies, err
+		}
 		c, err := catalog(v)
 		if c.Policies == nil {
 			c.Policies = map[string]Policy{}

@@ -50,6 +50,11 @@ func configuredVault(t *testing.T) (*Vault, []byte, Actor, Actor) {
 }
 func TestUserRoleCeiling(t *testing.T) {
 	v, key, a, reviewer := configuredVault(t)
+	for _, args := range [][]string{{"--owner", "--role", "codex", "delete", "managed"}, {"run", "test", "--owner"}, {"--socket", "test", "audit", "list", "--owner"}} {
+		if _, err := cli(args); !errors.Is(err, forbidden) {
+			t.Fatal("owner accepted in delegated context")
+		}
+	}
 	for _, bad := range []string{strings.Replace(accessFixture, "ask", "yes", 1), strings.Replace(accessFixture, "key.use", "bad", 1), strings.Replace(accessFixture, "codex,", "missing,", 1), accessFixture + "unknown: true"} {
 		if _, err := parseAccess(bad); err == nil {
 			t.Error("invalid access config accepted")
