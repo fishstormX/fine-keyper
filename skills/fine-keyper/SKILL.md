@@ -1,6 +1,6 @@
 ---
 name: fine-keyper
-description: Use Fine Keyper when a task needs existing local API credentials, a signed request, or a saved Keyper action. Use the assigned public --role, check effective OS user permissions, request missing actions and wait for human approval when needed. Never read a secret or approve requests. Skip for public endpoints and tasks that need no authentication.
+description: Use Fine Keyper when a task needs existing local API credentials, a signed request, or a saved Keyper action. Use the assigned public --role, check effective OS user permissions, request missing actions and wait for the owner to handle any desktop approval. Never read a secret or approve requests. Skip for public endpoints and tasks that need no authentication.
 ---
 
 # Fine Keyper
@@ -21,6 +21,8 @@ Check `keyper --role codex permissions --json` or `keyper --role codex permissio
 3. If the user needs an unavailable capability and the intended credential and destination are clear, prepare a minimal YAML file containing references only. Prefer built-in HTTPS with a fixed path. Submit once with `keyper action request FILE.yaml --json`. Check the returned `status`. On `pending`, report the name and stop. Exit code zero alone does not mean approval. Never rename a denied request, weaken its scope or retry to find a matching rule.
 4. Only on approval, run `keyper run NAME --input project=123 --json` with only the non-sensitive inputs the action expects. Use argument arrays. Never pipe remote data into a shell.
 5. Summarize relevant results. If uncertain whether a write succeeded, check its status before retrying.
+
+Interactive desktop calls to `keyper action request FILE.yaml` and `keyper run NAME` may block immediately while the owner reviews an HTTPS ticket. Keep any assigned role and socket. Leave the dialog entirely to the owner. Never click it, enter a password or start an approval watcher. Batch calls with `--json` skip desktop prompts. A pending ticket can be reviewed separately.
 
 Use `--wait --timeout 300` to wait for a human. A waiting run resumes automatically. If it returns pending, query `keyper --role codex approvals status ID --json`. For an approved run only, resume once with the original inputs and `--ticket ID`. Stop on rejection, expiry or consumption. An approved mutation has already happened.
 

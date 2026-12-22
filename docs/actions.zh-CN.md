@@ -20,7 +20,7 @@ keyper run gitlab.example --input project=123 --json
 
 ## 申请与策略
 
-**人工批准**。用 `keyper action import providers/gitlab.yaml --approve` 一次输入口令、一次确认。可加 `--script FILE.py` 合并独立脚本。不加 `--approve` 则只保存草稿。一步式导入校验启用的自动凭据、引用字段和指纹，确认后同时保存快照与批准。失败或取消保留原状态。修改外部文件后需要重新导入。普通 HTTP 和 Python 按回车或 y。固定程序及带 `inject` 的 Python 需逐字输入动作名。后者还需 `--allow-plaintext` 或在面板勾选明文授权。
+**人工批准**。用 `keyper action import providers/gitlab.yaml --approve` 一次输入口令、一次确认。可加 `--script FILE.py` 合并独立脚本。不加 `--approve` 则只保存草稿。一步式导入校验启用的自动凭据、引用字段和指纹，确认后同时保存快照与批准。失败或取消保留原状态。修改外部文件后需要重新导入。普通 HTTP 按回车或 y。固定程序和所有 Python 都需在终端逐字输入动作名。带 `inject` 的 Python 还需 `--allow-plaintext`。票据审批详见[桌面确认与终端回退](access.zh-CN.md#申请等待与恢复)。
 
 **所有者配置策略**。在私人终端验证口令并输入规则名确认。建议指定精确路径。以下示例只允许 GitLab 项目 123。把模板复制成 `mrs.yaml`，将路径里的 `{{input.project}}` 换成 `123`，并使用未占用的动作名。
 
@@ -76,7 +76,7 @@ keyper run local.sign --input build=17 --json
 ```
 
 > [!WARNING]
-> 一次批准后，脚本每次运行都能收到指定字段的明文。Keyper 通过标准输入传递数据，密钥不会写入源码、命令行参数或环境变量。脚本可以保存明文或发往任意地址。请审查完整代码，在 CLI 用专用参数确认，或在管理页勾选明文授权。`inject` 不能和 HTTP 模板或命令字段混用，独立脚本不能调用 `client.request`。不要通过 `--input` 传入 `secrets`。可用 `keyper action disable local.sign` 撤销授权。
+> 一次批准后，脚本每次运行都能收到指定字段的明文。Keyper 通过标准输入传递数据，密钥不会写入源码、命令行参数或环境变量。脚本可以保存明文或发往任意地址。请审查完整代码，在终端使用 `--allow-plaintext` 确认。`inject` 不能和 HTTP 模板或命令字段混用，独立脚本不能调用 `client.request`。不要通过 `--input` 传入 `secrets`。可用 `keyper action disable local.sign` 撤销授权。
 
 **升级注意**。本次内置 SDK 指纹已变更。请使用新二进制重启正在运行的 Keyper 服务，重新批准 Python 操作。旧 HTTP 模板若包含未加引号的 JSON 数字或布尔值，也需要重新核对类型并批准。原先通过 `env` 引用凭据的命令需改用 `stdin`，再重新批准。
 

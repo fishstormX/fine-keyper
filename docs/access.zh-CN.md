@@ -22,7 +22,7 @@ keyper --role codex permissions key.use --json
 | `action.add` | `action request FILE` | 仅申请新动作，不能覆盖同名内容 |
 | `action.delete`、`action.disable` | `action delete NAME`、`action disable NAME` | 删除动作或撤销批准 |
 | `key.use` | `run NAME` | 通过已批准的动作使用密钥 |
-| `key.add`、`key.update` | `add NAME`、`update NAME` | 新增、覆盖自动凭据，密钥仍由人在隐藏的终端提示中录入 |
+| `key.add`、`key.update` | `add NAME`、`update NAME` | 新增、覆盖自动凭据，密钥由人在隐藏输入提示中录入 |
 | `key.delete`、`key.enable`、`key.disable` | `delete NAME`、`enable NAME`、`disable NAME` | 管理自动凭据 |
 | `key.read` | `permissions key.read` | 委托调用始终拒绝，不能在配置中授予 |
 
@@ -37,11 +37,25 @@ keyper --role codex permissions key.use --json
 ## 申请、等待与恢复
 
 ```sh
-keyper --role codex action request providers/github.yaml --wait --timeout 300 --json
-keyper --role codex run github.example --wait --timeout 300 --json
+keyper --role codex action request providers/github.yaml --wait --timeout 300
+keyper --role codex run github.example --wait --timeout 300
 ```
 
-只传公开参数。省略 `--wait` 时，需审批的请求立即返回 `pending` 和票号。默认等待 300 秒，超时返回待定票，**不会取消申请**。审批人可拒绝。票据自提交起 15 分钟有效，最多保留 256 张。动作过期后可能仍以草稿形式保留，所有者可以另行审核。
+申请先写入待定票据。保险箱能读取审阅信息时，需要人工确认的内置 HTTPS 动作会立即在所有者桌面弹窗。`key.use: ask` 的 HTTPS 动作每次运行也会弹窗。系统密钥库可用时，单条命令就能完成，**无需启动 watch**。通过已解锁的本地服务调用时，弹窗出现在服务所在的桌面，调用方不能代为点击或回传审批决定。配置 access 后只有 `ask` 触发同步弹窗。`allow` 下未命中策略的新动作仍须另行人工审核。
+
+核对申请人、动作、目标、方法、凭据名、公开参数、指纹与完整源码。源码和公开参数中不能包含密钥。审批窗口不会索要口令。
+
+- **Approve** 记为人工批准。动作申请返回 `approved`，用钥申请获批后立即继续执行且只消费一次。动作或凭据版本变化会使审批失效。接受弹窗批准前，CLI 也会重新检查提交的文件和独立脚本。
+- **Reject** 返回拒绝错误，票据记为 `rejected`。
+- **Later**、关闭或超时返回 `pending` 和票号。窗口最多等待两分钟，也受指定超时和票据有效期限制。已有弹窗结果时直接返回。
+
+没有弹窗时，默认立即返回待定票据。加 `--wait` 才继续等待，默认 300 秒。超时**不会取消申请**。重试前先查状态。票据自提交起 15 分钟有效，最多保留 256 张。过期动作可能仍保留为草稿。未配置 access 且保险箱锁定时，可以先加密收件，此时还没有票号，解锁后再查动作列表。
+
+### 桌面与终端输入
+
+macOS 和 Windows 上，`keyper init` 在同一个安全窗口输入并确认主口令。管理命令需要口令或录入凭据时，单独打开隐藏输入窗口。回车提交，Esc 或取消会终止本次输入。Linux 使用终端隐藏输入，安装 Zenity 后支持 HTTPS 审批弹窗。
+
+使用 `--terminal` 强制走终端。SSH、`--json`、无桌面会话、Windows 服务和 Server Core 也跳过弹窗。原生输入不可用时自动回退到交互终端隐藏输入，不能通过管道传口令。以 `--terminal` 启动的服务也不会弹窗。仅重定向输出不影响窗口选择，批处理请使用 `--json`。
 
 ```sh
 keyper --role codex approvals status ID --json
@@ -61,7 +75,9 @@ keyper approvals approve ID
 keyper approvals reject ID
 ```
 
-运行 `keyper approvals watch --popup` 开启前台监听，保持终端打开。较短的 HTTP 和管理请求会弹出系统对话框，支持 macOS、装有 Zenity 的 Linux，以及具备 PowerShell 和 Windows Forms 的 Windows。弹窗不可用、内容过长或涉及代码时回到终端复核。明文 Python 需使用 `approvals approve ID --allow-plaintext`，固定程序和明文 Python 都要求逐字输入动作名。Ctrl+C 停止监听。动作申请也可在登录后的面板审核，单次用钥和密钥管理审批使用 CLI。
+可选的 `keyper approvals watch` 用于前台终端审核，本地跟随数据库变更，跨账号连接只在保险箱修订号变化时刷新队列，Ctrl+C 退出。所有者要补审时，运行一次 `keyper approvals watch --popup` 即可。它只处理当前可弹窗的 HTTPS 票据，跳过正在弹窗的票据，处理完就退出。委派审批人仅通过终端显式审核。
+
+登录后的面板「待处理动作」与 CLI 共享 HTTPS 申请状态。单次用钥和凭据管理票据可通过 CLI 审核。所有 Python 和本地命令都必须在终端逐字输入动作名，带 `inject` 的 Python 还需使用 `keyper approvals approve ID --allow-plaintext`。
 
 ### 委托另一系统账号
 
@@ -90,4 +106,4 @@ keyper --socket /run/keyper/service.sock approvals list
 keyper --socket /run/keyper/service.sock approvals approve ID
 ```
 
-服务从系统获取连接方的 UID 或 SID。委托审批仅允许明确授权的系统账号，不能携带角色，也不能审核同一系统账号提交的申请。当前本机账号已被配置为审批人时，可用 `approvals list --reviewer` 或 `approvals watch --reviewer --popup`。所有者仍可用口令独立人工审批。审批人有权批准以服务账号执行的代码，只授权给可信人员，不要让 Agent 运行在审批人账号下。
+服务从系统获取连接方的 UID 或 SID。委托审批仅允许明确授权的系统账号，不能携带角色，也不能审核同一系统账号提交的申请。当前本机账号已被配置为审批人时，可用 `approvals list --reviewer` 或 `approvals watch --reviewer`。所有者仍可用口令独立人工审批。审批人有权批准以服务账号执行的代码，只授权给可信人员，不要让 Agent 运行在审批人账号下。

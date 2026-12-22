@@ -74,6 +74,8 @@ keyper init
 keyper ui
 ```
 
+macOS 和 Windows 默认在同一个安全窗口设置并确认口令。加 `--terminal` 可使用终端隐藏输入。Linux、SSH、无桌面会话和 `--json` 下也用终端输入口令。
+
 使用至少 12 个字符的独立密码，请自行妥善保存，无法重置。打开终端打印的本机地址，点击右上角「中文」，输入密码登录。使用期间保持终端运行。若不使用系统密钥库，首次初始化改用 `keyper init --manual`。
 
 ![使用虚构数据的本地凭据管理页](docs/images/credentials.png)
@@ -90,9 +92,9 @@ keyper action approve github.example
 keyper run github.example --json
 ```
 
-也可以把上面的三条 `action` 命令合成 `keyper action import providers/github.yaml --approve`。输入一次口令，核对完整快照后回车或输入 **y**。单独执行 `test` 只检查绑定，不发送请求。固定程序和带 `inject` 的 Python 仍需逐字输入动作名，后者还需 `--allow-plaintext`。
+也可以把上面的三条 `action` 命令合成 `keyper action import providers/github.yaml --approve`。输入一次口令，核对完整快照后回车或输入 **y**。单独执行 `test` 只检查绑定，不发送请求。固定程序和所有 Python 都需在私人终端逐字输入动作名，带 `inject` 的 Python 还需 `--allow-plaintext`。
 
-面板可选。登录后，在「操作 → 新建操作」导入 YAML，再到「待处理动作 → 审核」查看并批准，全程无需再次输入口令。
+面板可选。登录后，在「操作 → 新建操作」导入 YAML，再到「待处理动作 → 审核」查看并批准这个 HTTPS 动作，全程无需再次输入口令。
 
 ### 4. 安装 Agent Skill
 
@@ -129,10 +131,10 @@ Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运�
 ```sh
 keyper access apply examples/access.yaml
 keyper --role codex permissions key.use --json
-keyper --role codex run github.example --wait --timeout 300 --json
+keyper --role codex run github.example --wait --timeout 300
 ```
 
-示例要求明确指定角色，每次用钥都需审批，禁止删除密钥。所有者可在另一终端运行 `keyper approvals watch --popup`，或由获授权的系统账号执行 `keyper approvals approve ID`。新动作仍受目标策略和代码审核限制。详见[权限配置与跨账号审批](docs/access.zh-CN.md)。
+示例要求明确指定角色，每次用钥都需审批，禁止删除密钥。内置 HTTPS 动作在 `ask` 下会直接在所有者桌面弹出确认框，无需启动监听。选 **Later** 可保留待定票据。批处理可加 `--json` 跳过弹窗。需要补审时，所有者运行一次 `keyper approvals watch --popup` 即可。新动作仍受目标策略和代码审核限制。详见[权限配置与跨账号审批](docs/access.zh-CN.md)。
 
 ## Python 动态扩展
 

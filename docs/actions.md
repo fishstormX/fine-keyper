@@ -31,7 +31,7 @@ keyper run work.open-mrs --input project=123 --json
 
 ## Requests and policies
 
-**Owner approval.** Use `keyper action import mrs.yaml --approve` for one terminal password and one review. Add `--script FILE.py` for a separate script. Import without this switch saves a draft. The combined command checks the managed credential, referenced fields and fingerprint, then commits the reviewed snapshot and approval together. Failure or cancellation preserves the previous state. Edit and reimport to change the stored copy. Press Enter or y for HTTP and ordinary Python. Type the exact name for commands or Python with `inject`. Injected Python also requires `--allow-plaintext` or the dashboard consent checkbox.
+**Owner approval.** Use `keyper action import mrs.yaml --approve` for one password prompt and one review. Add `--script FILE.py` for a separate script. Import without this switch saves a draft. The combined command checks the managed credential, referenced fields and fingerprint, then commits the reviewed snapshot and approval together. Failure or cancellation preserves the previous state. Edit and reimport to change the stored copy. Press Enter or y for HTTP. Type the exact name in the terminal for commands and all Python actions. Injected Python also requires `--allow-plaintext`. See [desktop review and terminal fallback](access.md#ask-and-wait) for submitted tickets.
 
 **Owner policy.** Choose an unused rule name, authenticate and type the rule name to confirm. Prefer a fixed path. This example grants one GitLab endpoint with a fixed project ID. Replace the path placeholder in the YAML with `123` before requesting.
 
@@ -94,7 +94,7 @@ keyper run local.sign --input build=17 --json
 ```
 
 > [!WARNING]
-> This is a standing grant to the approved script. Each run passes only the named fields through stdin as data, outside the source, arguments and environment. The script may store or transmit them anywhere. Review the entire script and confirm the fields via the CLI flag or dashboard checkbox. Do not combine `inject` with HTTP or command fields. Standalone scripts cannot use `client.request`. Never pass `secrets` via `--input`. Revoke access with `keyper action disable local.sign`.
+> This is a standing grant to the approved script. Each run passes only the named fields through stdin as data, outside the source, arguments and environment. The script may store or transmit them anywhere. Review the entire script and confirm the fields in a terminal with `--allow-plaintext`. Do not combine `inject` with HTTP or command fields. Standalone scripts cannot use `client.request`. Never pass `secrets` via `--input`. Revoke access with `keyper action disable local.sign`.
 
 **Upgrading** changes the embedded SDK fingerprint. Restart any running Keyper service with the new binary and re-approve Python actions. Recheck older HTTP actions that used unquoted JSON numbers or booleans. Migrate any credential references in command `env` to `stdin` and reapprove.
 

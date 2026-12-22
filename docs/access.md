@@ -22,7 +22,7 @@ keyper --role codex permissions key.use --json
 | `action.add` | `action request FILE` | New action only. Never replaces existing content |
 | `action.delete`, `action.disable` | `action delete NAME`, `action disable NAME` | Remove an action or revoke its approval |
 | `key.use` | `run NAME` | Run an already approved snapshot |
-| `key.add`, `key.update` | `add NAME`, `update NAME` | Managed credentials. Values still require a hidden terminal prompt |
+| `key.add`, `key.update` | `add NAME`, `update NAME` | Managed credentials. A person enters values at a masked prompt |
 | `key.delete`, `key.disable`, `key.enable` | `delete NAME`, `disable NAME`, `enable NAME` | Managed credentials |
 | `key.read` | `permissions key.read` | Always denied to delegated clients. Cannot be granted |
 
@@ -37,11 +37,25 @@ keyper --role codex permissions key.use --json
 ## Ask and wait
 
 ```sh
-keyper --role codex action request providers/github.yaml --wait --timeout 300 --json
-keyper --role codex run github.example --wait --timeout 300 --json
+keyper --role codex action request providers/github.yaml --wait --timeout 300
+keyper --role codex run github.example --wait --timeout 300
 ```
 
-Use only public inputs. Without `--wait`, a request needing review returns `status: pending` and a ticket ID. Waiting defaults to 300 seconds. A timeout returns the pending ticket and does **not** cancel it. Check the status before retrying. A reviewer can reject it. A ticket expires 15 minutes after submission. Up to 256 tickets are retained at once. An expired action proposal may still appear as a draft for owner review.
+A new request first saves a pending ticket. If the vault can review it, a built-in HTTPS proposal requiring manual review opens a native dialog immediately on the owner's desktop. The same applies to each HTTPS run with `key.use: ask`. This works directly with an available OS keyring or through the existing unlocked service. No watcher is needed. For a service call, the owner decides on the service desktop. A socket caller cannot send an approval through the prompt. With access configured only `ask` triggers this dialog. A proposal under `allow` still needs a matching policy or separate manual approval.
+
+Check the caller, action, destination, method, credential name, public inputs, fingerprint and full source. Never put secrets in inputs or source. The approval dialog never asks for a password.
+
+- **Approve** records a manual approval. An action request returns `approved`. A run continues immediately and spends its ticket once. A changed action or credential invalidates the review. The CLI also checks the submitted file and any separate script again before accepting a native approval.
+- **Reject** fails the command and records `rejected`.
+- **Later**, closing the window and timeout return `pending` with the ticket ID. The window waits up to two minutes, bounded by the requested timeout and ticket expiry. A decision ends the wait.
+
+When there is no dialog, the command returns the pending ticket immediately unless you specify `--wait`. The default wait is 300 seconds. A timeout **does not cancel the request**. Check status before retrying. Tickets expire 15 minutes after submission. Up to 256 tickets are retained. An expired proposal can remain as a draft. With no access settings, a locked vault can accept a sealed proposal before it can assign a ticket. Unlock it and check the action list.
+
+### Desktop and terminal input
+
+On macOS and Windows, `keyper init` opens one secure window with two password fields. Management commands use a separate masked window for each required secret. Enter submits. Esc or Cancel aborts the command. Linux uses hidden terminal input and supports HTTPS approval with Zenity.
+
+Use `--terminal` to skip windows. SSH, `--json`, headless sessions, Windows services and Server Core also skip them. If native input is unavailable, Keyper requires a hidden interactive terminal prompt and refuses piped passwords. A service started with `--terminal` stays in terminal mode. Redirecting output alone leaves the desktop choice unchanged. Use `--json` for unattended structured output.
 
 ```sh
 keyper --role codex approvals status ID --json
@@ -61,7 +75,9 @@ keyper approvals approve ID
 keyper approvals reject ID
 ```
 
-`keyper approvals watch --popup` starts an opt-in foreground reviewer. Keep it open. Short HTTP and management requests use native dialogs on macOS, Linux with Zenity, and Windows with PowerShell and Windows Forms. Unavailable dialogs, long requests and code require terminal review. Use `approvals approve ID --allow-plaintext` for injected Python. Commands and injected Python require typing the exact action name. Close the watcher with Ctrl+C. Pending actions can also be approved in the signed-in dashboard. Use the CLI for single-run and credential tickets.
+Use `keyper approvals watch` for optional foreground terminal review. It follows local database changes or checks the service revision for socket clients. Ctrl+C stops it. To revisit skipped tickets, the owner can run `keyper approvals watch --popup` once. It tries eligible HTTPS tickets, skips open dialogs and exits. Delegated reviewers use explicit terminal commands only.
+
+The signed-in dashboard's **Pending actions** shares HTTPS proposal decisions with the CLI. Review single-use and credential tickets in the CLI. All Python and command approvals require typing the exact action name in a terminal. For Python with `inject`, also use `keyper approvals approve ID --allow-plaintext`.
 
 ### Delegate to another OS account
 
@@ -90,4 +106,4 @@ keyper --socket /run/keyper/service.sock approvals list
 keyper --socket /run/keyper/service.sock approvals approve ID
 ```
 
-The service obtains the connecting UID or SID from the local OS. A delegated reviewer must be an explicitly configured account without a selected role and cannot decide its own UID's requests. For a local account configured as reviewer, use `approvals list --reviewer` or `approvals watch --reviewer --popup`. The owner password remains an independent human approval path. Grant reviewer access only to people trusted to authorize code execution as the service account. Never run an agent under a reviewer account.
+The service obtains the connecting UID or SID from the local OS. A delegated reviewer must be an explicitly configured account without a selected role and cannot decide its own UID's requests. For a local account configured as reviewer, use `approvals list --reviewer` or `approvals watch --reviewer`. The owner password remains an independent human approval path. Grant reviewer access only to people trusted to authorize code execution as the service account. Never run an agent under a reviewer account.

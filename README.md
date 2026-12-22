@@ -74,6 +74,8 @@ keyper init
 keyper ui
 ```
 
+On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux, SSH, headless sessions and `--json` use the terminal for password entry.
+
 Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Open the printed `http://127.0.0.1:…` address and sign in. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
 
 ![Local dashboard showing four fictional credentials in light mode](docs/images/credentials.png)
@@ -90,9 +92,9 @@ keyper action approve github.example
 keyper run github.example --json
 ```
 
-For one password prompt and one confirmation, replace the three action commands above with `keyper action import providers/github.yaml --approve`. Review the full snapshot, then press Enter or type **y**. The separate `test` command checks the binding without sending a request. Commands and Python with `inject` require the exact action name. Injected Python also requires `--allow-plaintext`.
+For one password prompt and one confirmation, replace the three action commands above with `keyper action import providers/github.yaml --approve`. Review the full snapshot, then press Enter or type **y**. The separate `test` command checks the binding without sending a request. Commands and all Python actions require typing the exact action name in a private terminal. Injected Python also requires `--allow-plaintext`.
 
-The dashboard is optional. After signing in, import a YAML file under **Actions → New action**, then open **Pending actions → Review**. Saving and approving need no second password.
+The dashboard is optional. After signing in, import a YAML file under **Actions → New action**, then open **Pending actions → Review**. Saving and approving this HTTPS action need no second password.
 
 ### 4. Teach an agent
 
@@ -129,10 +131,10 @@ Tell Codex “Use Fine Keyper as `codex`.” The owner assigns roles to OS users
 ```sh
 keyper access apply examples/access.yaml
 keyper --role codex permissions key.use --json
-keyper --role codex run github.example --wait --timeout 300 --json
+keyper --role codex run github.example --wait --timeout 300
 ```
 
-The example requires a role, asks before each run and denies key deletion. An owner can start `keyper approvals watch --popup` in another terminal or delegate CLI reviews to a trusted OS account. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
+The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Choose **Later** to keep the ticket pending. Use `--json` for batch calls without windows. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
 
