@@ -106,7 +106,9 @@ keyper action list --json
 
 ## Python 动态扩展
 
-把请求目标和认证方式写在 YAML 中，用独立的 `.py` 文件实现业务逻辑。Keyper 把公开参数作为字符串传给 `main`。脚本通过内置的 `client.request` 调用已批准的 HTTPS 模板，由 Keyper 填入凭据、发送请求并筛选响应。无需用 pip 安装依赖。
+**默认模式**下，Python 可以动态构造嵌套对象和数组，例如聊天请求的 `messages`。脚本通过内置的 `client.request` 调用已批准的 HTTPS 模板，由 Keyper 填入凭据、发送请求并筛选响应。无需用 pip 安装依赖。
+
+**受信脚本**可通过 `inject: [key]` 声明需要的字段。用户单独批准明文访问后，Keyper 通过 `main` 的 `secrets` 字典参数传入指定字段。脚本能保存这些值或将它们发送到任意地址，普通模型调用建议使用默认模式。
 
 安装 Python 3 后，可以复用快速开始中创建的 `github` 凭据。在仓库根目录打开私人终端，导入并审核第一个脚本。
 
@@ -119,6 +121,8 @@ keyper run github.repos --input limit=5 --json
 
 | 示例 | 功能 | 文件 |
 | --- | --- | --- |
+| `model.chat` | 动态构建消息数组，发送非流式聊天请求。使用前请设置服务地址和模型名 | [Python](examples/python/chat.py) · [YAML](examples/python/chat.yaml) |
+| `local.sign` | 使用独立测试密钥演示明文参数注入和本地签名 | [Python](examples/python/trusted-sign.py) · [YAML](examples/python/trusted-sign.yaml) |
 | `github.repos` | 按最近推送时间分页查询自己的公开仓库，跳过已归档项目 | [Python](examples/python/github-repos.py) · [YAML](examples/python/github-repos.yaml) |
 | `gitlab.review` | 按项目汇总非草稿合并请求编号和草稿数量 | [Python](examples/python/gitlab-review.py) · [YAML](examples/python/gitlab-review.yaml) |
 | `hooks.notify` | 本地计算 HMAC-SHA256 签名并发送构建通知，批准前需替换示例地址 | [Python](examples/python/signed-event.py) · [YAML](examples/python/signed-event.yaml) |

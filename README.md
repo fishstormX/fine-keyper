@@ -104,7 +104,9 @@ Start a new agent session. Try *“Use Fine Keyper to check which GitHub account
 
 ## Python extensions
 
-Keep request policy in YAML and write the logic in a regular Python file. Keyper calls `main` with public string inputs. The bundled `client.request` asks Keyper to make the approved HTTPS request. Keyper supplies the credential and filters the response before the script sees it. No pip install is needed.
+**Default Python actions** use `client.request` to fill an approved HTTPS template. Python can build nested objects and arrays such as chat `messages`. Keyper supplies the credential and filters the response before the script sees it. No pip install is needed.
+
+**Trusted Python actions** can instead declare `inject: [key]`. After explicit plaintext approval, Keyper passes just the selected fields to `main` as a `secrets` dictionary. The script can store or transmit those values anywhere. Prefer the default for model calls.
 
 Try the repository example with Python 3 and the `github` credential from Quick start. From the repository root, run the following commands in a private terminal.
 
@@ -117,6 +119,8 @@ keyper run github.repos --input limit=5 --json
 
 | Example | What it does | Files |
 | --- | --- | --- |
+| `model.chat` | Sends a non-streaming chat request with a dynamic message list. Set the endpoint and model first | [Python](examples/python/chat.py) · [YAML](examples/python/chat.yaml) |
+| `local.sign` | Shows explicit plaintext injection for a local signature using a dedicated demo key | [Python](examples/python/trusted-sign.py) · [YAML](examples/python/trusted-sign.yaml) |
 | `github.repos` | Pages through recently pushed public repositories and skips archived ones | [Python](examples/python/github-repos.py) · [YAML](examples/python/github-repos.yaml) |
 | `gitlab.review` | Returns merge request IDs and a draft count for a project | [Python](examples/python/gitlab-review.py) · [YAML](examples/python/gitlab-review.yaml) |
 | `hooks.notify` | Posts a build event signed locally with HMAC-SHA256. Replace the placeholder URL before approval | [Python](examples/python/signed-event.py) · [YAML](examples/python/signed-event.yaml) |

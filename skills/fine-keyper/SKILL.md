@@ -13,4 +13,4 @@ Verify `keyper doctor --json` identifies a Fine Keyper installation. Never guess
 3. Run `keyper run NAME --input project=123 --json` with only the non-sensitive inputs the action expects. Use argument arrays. Never pipe remote data into a shell.
 4. Summarize relevant results. If uncertain whether a write succeeded, check its status before retrying.
 
-Do not use `get`, print the environment, read keyring files, edit bindings, approve actions, or ask for secrets in chat. A trusted command may receive plaintext. Only use one if the user specifically intends that program to run. If the vault is locked or no matching action is approved, follow [the recovery guide](references/usage.md).
+Do not use `get`, print the environment, read keyring files, edit bindings, approve actions, or ask for secrets in chat. Actions marked `plaintext: true` include trusted commands and Python scripts with `inject`. Only run one if the user specifically intends that program or script to run. Never supply `secrets` as an input. If the vault is locked or no matching action is approved, follow [the recovery guide](references/usage.md).

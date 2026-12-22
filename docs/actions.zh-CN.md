@@ -14,11 +14,53 @@ keyper run gitlab.example --input project=123 --json
 
 - `action create NAME --template gitlab --credential gitlab` 打开编辑器。`action edit NAME` 修改草稿，`action export NAME` 打印 YAML，`action disable NAME` 撤销批准，`action delete NAME` 删除。导入会覆盖同名草稿，保存后需重新审核。
 - 只支持固定 HTTPS 目标，不跟随重定向。GET、POST、PUT、PATCH、DELETE 均可。路径参数限单段，查询参数放入 `query`。多个普通参数重复传入 `--input 名称=值`。
-- `headers`、`query`、`json`、`form` 使用字符串映射，后两者二选一。Basic Auth 可用 `basic: ["{{secret.username}}", "{{secret.password}}"]`，建凭据时使用 `--fields username,password`。
+- `headers`、`query`、`form` 使用字符串映射。`form` 与 `json` 二选一。JSON 请求体支持嵌套对象、数组、数字、布尔值和空值。需要保留为字符串的值请加引号。Basic Auth 可用 `basic: ["{{secret.username}}", "{{secret.password}}"]`，建凭据时使用 `--fields username,password`。
 - [HMAC 示例](../providers/hmac.yaml) 使用占位域名，使用前请替换。`message` 指定实际签名的 UTF-8 文本；算法可选 sha256 或 sha512，编码为 hex 或 base64，使用 `{{signature}}` 引用结果。云厂商特定签名流程需要额外适配。
 - `output` 筛选 JSON 对象或对象数组的顶层字段。仅对可信响应省略。请求超时 25 秒，结果上限 2 MiB，上游错误不返回响应正文。
 
 ## Python
+
+### 用嵌套 JSON 调用聊天模型
+
+只发送一条消息时，直接在 `type: http` 模板里填写下面的请求体即可。
+
+```yaml
+json:
+  model: replace-with-your-model
+  messages:
+    - role: user
+      content: "{{input.prompt}}"
+  stream: false
+```
+
+需要动态拼接历史消息时，参考 [chat.py](../examples/python/chat.py) 和 [chat.yaml](../examples/python/chat.yaml)。Python 构建列表并调用 `client.request(messages=messages)`，模板里写 `messages: "{{input.messages}}"`。占位符独占一个 JSON 值时保留原始类型。若需要脚本构造完整请求体，可以写 `json: "{{input.body}}"` 并调用 `client.request(body=payload)`。这会让脚本决定全部请求体字段，建议尽可能在模板中固定模型和其他选项。输入数据中的占位符不会被二次解析。CLI 传入的公开参数仍是字符串。
+
+先修改示例中的服务地址和模型名，选择可信的非流式聊天接口，响应应包含 `choices[0].message.content`。提示词会出现在命令历史里并发给目标服务。已有包含 `key` 字段的 `model` 凭据时跳过第一步。
+
+```sh
+keyper add model --mode managed --fields key
+keyper action import examples/python/chat.yaml --script examples/python/chat.py
+keyper action test model.chat
+keyper action approve model.chat
+keyper run model.chat --input "prompt=你好" --json
+```
+
+### 显式授权脚本接收明文
+
+仅在已审查的脚本必须直接处理密钥时使用。[trusted-sign.yaml](../examples/python/trusted-sign.yaml) 声明 `inject: [key]`，[trusted-sign.py](../examples/python/trusted-sign.py) 使用 `def main(build, *, secrets)` 接收参数，通过 `secrets["key"]` 使用密钥。示例请使用独立测试密钥，普通签名优先使用内置 HMAC 模板。
+
+```sh
+keyper add signing --mode managed --fields key
+keyper action import examples/python/trusted-sign.yaml --script examples/python/trusted-sign.py
+keyper action test local.sign
+keyper action approve local.sign --allow-plaintext
+keyper run local.sign --input build=17 --json
+```
+
+> [!WARNING]
+> 一次批准后，脚本每次运行都能收到指定字段的明文。Keyper 通过标准输入传递数据，密钥不会写入源码、命令行参数或环境变量。脚本可以保存明文或发往任意地址。请审查完整代码，在 CLI 用专用参数确认，或在管理页勾选明文授权。`inject` 不能和 HTTP 模板或命令字段混用，独立脚本不能调用 `client.request`。不要通过 `--input` 传入 `secrets`。可用 `keyper action disable local.sign` 撤销授权。
+
+**升级注意**。本次内置 SDK 指纹已变更。请使用新二进制重启正在运行的 Keyper 服务，重新批准 Python 操作。旧 HTTP 模板若包含未加引号的 JSON 数字或布尔值，也需要重新核对类型并批准。已有 `command` 操作保持不变。
 
 ### 导入独立脚本
 
@@ -55,7 +97,7 @@ keyper action approve hooks.notify
 keyper run hooks.notify --input build=17 --input status=passed --json
 ```
 
-`action test` 只检查凭据绑定和指纹，不会执行代码。安装 Python 3 并加入 PATH 后，可运行 `go test -v -count=1 -run TestPythonExamples .`，使用虚构凭据和本地 HTTPS 服务验证这三个示例。
+`action test` 只检查凭据绑定和指纹，不会执行代码。安装 Python 3 并加入 PATH 后，可运行 `go test -v -count=1 -run 'TestPythonExamples|TestPythonChat|TestTrustedPython' .`，使用虚构凭据在本地验证这些示例。
 
 ### 内联脚本与运行环境
 

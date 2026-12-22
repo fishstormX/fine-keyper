@@ -32,11 +32,53 @@ keyper run work.open-mrs --input project=123 --json
 ## HTTP and signatures
 
 - Fixed HTTPS origin, no redirects. GET (default), POST, PUT, PATCH or DELETE. Path inputs are escaped single segments. Put query parameters in `query`. Avoid secrets in URLs because upstream infrastructure may log them.
-- Supply string maps for `headers`, `query` and either `json` or `form`. For Basic Auth use `basic: ["{{secret.username}}", "{{secret.password}}"]`. Create the credential with `--fields username,password`.
+- Use string maps for `headers`, `query` and `form`. Choose either `form` or `json`. The JSON body supports nested objects, arrays, numbers, booleans and nulls. Quote values that must stay strings. For Basic Auth use `basic: ["{{secret.username}}", "{{secret.password}}"]`. Create the credential with `--fields username,password`.
 - [HMAC example](../providers/hmac.yaml): replace the reserved example host first. `sign.message` specifies the exact UTF-8 bytes, after public input substitution. Use `sha256` or `sha512`, `hex` (default) or `base64`. Use `{{signature}}` in a header or body. It does not implement a vendor-specific canonicalization scheme.
 - `output` selects top-level JSON fields on an object or each item in an array. Omit it only for trusted responses. A request times out after 25 seconds. Responses are limited to 2 MiB. Failed upstream bodies are not returned.
 
 ## Python
+
+### Chat requests with nested JSON
+
+For a single message, even a `type: http` action can use this request body.
+
+```yaml
+json:
+  model: replace-with-your-model
+  messages:
+    - role: user
+      content: "{{input.prompt}}"
+  stream: false
+```
+
+For dynamic history, see [chat.py](../examples/python/chat.py) and [chat.yaml](../examples/python/chat.yaml). Python builds a list and calls `client.request(messages=messages)`. The exact value `messages: "{{input.messages}}"` preserves its JSON type. To build the whole body in Python, use `json: "{{input.body}}"` with `client.request(body=payload)`. This lets the script set every body field. Prefer a narrower template to keep the model or other options fixed. Caller data is never reinterpreted as template source. CLI inputs are still public strings.
+
+Replace the placeholder endpoint and model with a trusted non-streaming chat service that returns `choices[0].message.content`. The prompt is visible in shell history and sent to the service. Skip credential creation if `model` already has a `key` field.
+
+```sh
+keyper add model --mode managed --fields key
+keyper action import examples/python/chat.yaml --script examples/python/chat.py
+keyper action test model.chat
+keyper action approve model.chat
+keyper run model.chat --input "prompt=Say hello" --json
+```
+
+### Explicit plaintext access
+
+Only use this for reviewed code that must operate on a raw field. [trusted-sign.yaml](../examples/python/trusted-sign.yaml) declares `inject: [key]`, so [trusted-sign.py](../examples/python/trusted-sign.py) receives `def main(build, *, secrets)` and can use `secrets["key"]`. Use a separate test key for this demo. For ordinary signing, prefer the built-in HMAC template.
+
+```sh
+keyper add signing --mode managed --fields key
+keyper action import examples/python/trusted-sign.yaml --script examples/python/trusted-sign.py
+keyper action test local.sign
+keyper action approve local.sign --allow-plaintext
+keyper run local.sign --input build=17 --json
+```
+
+> [!WARNING]
+> This is a standing grant to the approved script. Each run passes only the named fields through stdin as data, outside the source, arguments and environment. The script may store or transmit them anywhere. Review the entire script and confirm the fields via the CLI flag or dashboard checkbox. Do not combine `inject` with HTTP or command fields. Standalone scripts cannot use `client.request`. Never pass `secrets` via `--input`. Revoke access with `keyper action disable local.sign`.
+
+**Upgrading** changes the embedded SDK fingerprint. Restart any running Keyper service with the new binary and re-approve Python actions. Recheck older HTTP actions that used unquoted JSON numbers or booleans. Existing `command` actions are unchanged.
 
 ### Import a separate script
 
@@ -73,7 +115,7 @@ keyper action approve hooks.notify
 keyper run hooks.notify --input build=17 --input status=passed --json
 ```
 
-`action test` checks the binding and fingerprint without executing the script. To exercise all three examples with fictional credentials against a local HTTPS server, run `go test -v -count=1 -run TestPythonExamples .` with Python 3 on PATH.
+`action test` checks the binding and fingerprint without executing the script. Exercise the examples locally with fictional credentials using `go test -v -count=1 -run 'TestPythonExamples|TestPythonChat|TestTrustedPython' .` with Python 3 on PATH.
 
 ### Inline scripts and runtime
 
