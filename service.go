@@ -26,9 +26,11 @@ import (
 var files embed.FS
 
 type Job struct {
-	NoPopup       bool `json:"noPopup,omitempty"`
-	PromptSeconds int  `json:"promptSeconds,omitempty"`
-	CheckSource   bool `json:"checkSource,omitempty"`
+	Access        *Access `json:"access,omitempty"`
+	Script        *string `json:"script,omitempty"`
+	NoPopup       bool    `json:"noPopup,omitempty"`
+	PromptSeconds int     `json:"promptSeconds,omitempty"`
+	CheckSource   bool    `json:"checkSource,omitempty"`
 	verify        func() bool
 
 	Role   string `json:"role,omitempty"`
@@ -227,8 +229,21 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	if j.Op == "action.request" || j.Op == "run" || j.Op == "ready" || j.Op == "list" || j.Op == "review" {
 		return h.v.useAs(j, key, localActor(""), true)
 	}
+	if strings.HasPrefix(j.Op, "access.") {
+		return h.accessSettings(j, key, auth)
+	}
+	if j.Op == "action.parts" {
+		return splitAction(j.Source), nil
+	}
 	// Never grant this capability to the on-disk CLI session token.
 	if j.Op == "action.save" || j.Op == "action.approve" {
+		if j.Op == "action.save" && j.Script != nil {
+			draft, err := composeAction(j.Source, j.Script)
+			if err != nil {
+				return nil, err
+			}
+			j.Source = draft.Source
+		}
 		if j.Op == "action.save" && j.Name == "" {
 			a, err := parse(j.Source)
 			if err != nil {

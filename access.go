@@ -60,6 +60,14 @@ func parseAccess(src string) (*Access, error) {
 	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || len(c.Users) == 0 {
 		return nil, errors.New("invalid access YAML: specify users and optional roles")
 	}
+	return resolveAccess(c)
+}
+
+// The OS, never a submitted id map, determines which principal a name binds to.
+func resolveAccess(c Access) (*Access, error) {
+	if len(c.Users) == 0 {
+		return nil, errors.New("add at least one system user")
+	}
 	check := func(g Grants) error {
 		for op, mode := range g {
 			if !slices.Contains(operations, op) || mode != allow && mode != ask && mode != deny {
@@ -202,15 +210,23 @@ func (v *Vault) configure(args []string) (any, error) {
 		return nil, errors.New("cancelled")
 	}
 	return nil, v.change(keys[:32], func(s *State) error {
-		s.Access = c
-		s.Tickets = nil
-		for name, b := range s.Actions {
-			if b.Rule != "" || b.Requested {
-				b.Approved, b.Rule, b.Requested = "", "", false
-				s.Actions[name] = b
-			}
-		}
-		s.record("access."+args[0], localActor("").ID)
+		s.replaceAccess(c)
 		return nil
 	})
+}
+
+func (s *State) replaceAccess(c *Access) {
+	s.Access = c
+	s.Tickets = nil
+	for name, b := range s.Actions {
+		if b.Rule != "" || b.Requested {
+			b.Approved, b.Rule, b.Requested = "", "", false
+			s.Actions[name] = b
+		}
+	}
+	event := "access.apply"
+	if c == nil {
+		event = "access.reset"
+	}
+	s.record(event, localActor("").ID)
 }

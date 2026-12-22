@@ -392,12 +392,20 @@ func importAction(args []string) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
+	if len(args) == 1 {
+		return composeAction(source, nil)
+	}
+	script, err := readAction(args[2])
+	if err != nil {
+		return Job{}, err
+	}
+	return composeAction(source, &script)
+}
+
+func composeAction(source string, python *string) (Job, error) {
 	var script string
-	if len(args) == 3 {
-		script, err = readAction(args[2])
-		if err != nil {
-			return Job{}, err
-		}
+	if python != nil {
+		script = *python
 		script = strings.ReplaceAll(strings.TrimPrefix(script, "\ufeff"), "\r\n", "\n")
 		if strings.TrimSpace(script) == "" {
 			return Job{}, errors.New("empty Python script")
