@@ -18,6 +18,24 @@ keyper run gitlab.example --input project=123 --json
 - [HMAC 示例](../providers/hmac.yaml) 使用占位域名，使用前请替换。`message` 指定实际签名的 UTF-8 文本；算法可选 sha256 或 sha512，编码为 hex 或 base64，使用 `{{signature}}` 引用结果。云厂商特定签名流程需要额外适配。
 - `output` 筛选 JSON 对象或对象数组的顶层字段。仅对可信响应省略。请求超时 25 秒，结果上限 2 MiB，上游错误不返回响应正文。
 
+## 申请与策略
+
+**人工批准**。用 `keyper action import providers/gitlab.yaml --approve` 一次输入口令、一次确认。可加 `--script FILE.py` 合并独立脚本。不加 `--approve` 则只保存草稿。一步式导入校验启用的自动凭据、引用字段和指纹，确认后同时保存快照与批准。失败或取消保留原状态。修改外部文件后需要重新导入。普通 HTTP 和 Python 按回车或 y。固定程序及带 `inject` 的 Python 需逐字输入动作名。后者还需 `--allow-plaintext` 或在面板勾选明文授权。
+
+**所有者配置策略**。在私人终端验证口令并输入规则名确认。建议指定精确路径。以下示例只允许 GitLab 项目 123。把模板复制成 `mrs.yaml`，将路径里的 `{{input.project}}` 换成 `123`，并使用未占用的动作名。
+
+```sh
+keyper policy add gitlab-read --credential gitlab --host gitlab.com --method GET --path /api/v4/projects/123/merge_requests --header PRIVATE-TOKEN
+keyper policy list --json
+```
+
+**Agent 提交**。执行 `keyper action request mrs.yaml --json`。退出码为零只表示提交成功。`status` 为 `approved` 才能按用户意图运行，`pending` 时停止。申请不会覆盖同名内容。重复提交相同内容返回当前状态。策略只判断新申请，既有草稿由所有者在「待处理动作」或通过 `keyper action approve 名称` 审核。
+
+- 默认没有规则。仅内置 HTTPS 操作可匹配，要求主机（含显式端口）、方法、自动凭据和单个字段完全一致。字段默认 `--field token`。默认 `--header Authorization` 对应 `Bearer {{secret.token}}`。`PRIVATE-TOKEN` 和 `X-API-Key` 只允许字段本身。额外请求头仅允许 Accept、Content-Type、User-Agent。其他位置引用密钥、Basic、签名、Python 和固定程序均需人工审批。
+- 省略 `--path` 会授权该主机的**所有路径**。指定时按固定路径匹配，不支持通配符。规则不限制公开查询参数、请求体或返回字段。请使用最小权限凭据，避开会回显认证信息或签发新凭据的接口。
+- 锁定时最多加密排队 32 份申请，解锁或下次认证使用时判定。已有保险箱升级后先解锁一次来初始化收件箱。延迟处理时遇到同名冲突会记录 `action.request.rejected`。
+- 用 `keyper audit list --json` 查看最近 500 条记录。`action.request.pending` 表示待审，`action.approved.manual` 表示人工批准，`action.approved.policy` 表示策略批准，包含规则名、动作名、指纹和 UTC 时间。多条命中时选名称排序第一条。`keyper policy disable gitlab-read` 立即撤销该规则的批准，不会切换到其他规则。停用、替换或删除凭据会撤销相关批准并停用关联规则，重新启用凭据不会恢复旧授权。新规则需另取名称。
+
 ## Python
 
 ### 用嵌套 JSON 调用聊天模型
@@ -60,7 +78,7 @@ keyper run local.sign --input build=17 --json
 > [!WARNING]
 > 一次批准后，脚本每次运行都能收到指定字段的明文。Keyper 通过标准输入传递数据，密钥不会写入源码、命令行参数或环境变量。脚本可以保存明文或发往任意地址。请审查完整代码，在 CLI 用专用参数确认，或在管理页勾选明文授权。`inject` 不能和 HTTP 模板或命令字段混用，独立脚本不能调用 `client.request`。不要通过 `--input` 传入 `secrets`。可用 `keyper action disable local.sign` 撤销授权。
 
-**升级注意**。本次内置 SDK 指纹已变更。请使用新二进制重启正在运行的 Keyper 服务，重新批准 Python 操作。旧 HTTP 模板若包含未加引号的 JSON 数字或布尔值，也需要重新核对类型并批准。已有 `command` 操作保持不变。
+**升级注意**。本次内置 SDK 指纹已变更。请使用新二进制重启正在运行的 Keyper 服务，重新批准 Python 操作。旧 HTTP 模板若包含未加引号的 JSON 数字或布尔值，也需要重新核对类型并批准。原先通过 `env` 引用凭据的命令需改用 `stdin`，再重新批准。
 
 ### 导入独立脚本
 
@@ -116,4 +134,4 @@ script: |
 
 ## 固定程序
 
-[命令模板](../providers/command.yaml) 要求固定的绝对路径和静态参数。可用 `env` 注入环境变量，或用 `stdin: "{{secret.token}}"` 输入。需要换行时使用 YAML 多行字符串。程序可接触并留存明文，程序文件改变会要求重新审批，依赖和外部配置不在校验范围。不要批准通用解释器、Shell 或可加载不可信插件的工具。
+[命令模板](../providers/command.yaml) 要求固定的绝对路径和静态参数。`env` 只接受静态公开配置。密钥用 `stdin: "{{secret.token}}"` 输入。需要换行时使用 YAML 多行字符串。程序可接触并留存明文，程序文件改变会要求重新审批，依赖和外部配置不在校验范围。不要批准通用解释器、Shell 或可加载不可信插件的工具。

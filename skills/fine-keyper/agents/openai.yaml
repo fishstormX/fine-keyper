@@ -1,4 +1,4 @@
 interface:
   display_name: "Fine Keyper"
-  short_description: "Run approved local actions without reading API keys"
-  default_prompt: "Use $fine-keyper to find an approved action for this request."
+  short_description: "Request actions and run approved ones without reading keys"
+  default_prompt: "Use $fine-keyper to find or request an action and run it only if approved."

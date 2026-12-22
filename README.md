@@ -90,7 +90,9 @@ keyper action approve github.example
 keyper run github.example --json
 ```
 
-`test` checks the binding without sending a request. Inspect the full YAML before typing the action name to approve it. Prefer clicks? In the dashboard, create `github` with a `token` field, choose **Templates → github → Use template**, save, then review it in **Actions**.
+For one password prompt and one confirmation, replace the three action commands above with `keyper action import providers/github.yaml --approve`. Review the full snapshot, then press Enter or type **y**. The separate `test` command checks the binding without sending a request. Commands and Python with `inject` require the exact action name. Injected Python also requires `--allow-plaintext`.
+
+The dashboard is optional. After signing in, import a YAML file under **Actions → New action**, then open **Pending actions → Review**. Saving and approving need no second password.
 
 ### 4. Teach an agent
 
@@ -101,6 +103,24 @@ keyper action list --json
 ```
 
 Start a new agent session. Try *“Use Fine Keyper to check which GitHub account my approved github.example action uses.”* The Skill contains no credentials. See [discovery paths and troubleshooting](docs/agents.md).
+
+## Agent requests
+
+With no policies, every new request waits for review. This independent example assumes the `github` credential exists and the action name is unused. The owner sets the rule once in a private terminal.
+
+```sh
+keyper policy add github-user --credential github --host api.github.com --method GET --path /user
+```
+
+The agent submits a proposal
+
+```sh
+keyper action request providers/github.yaml --json
+```
+
+The agent checks `status`. Only `approved` permits `keyper run github.example --json` when requested by the user. Stop on `pending`. With keyring access or an unlocked service, a match is immediately runnable. Locked vaults queue encrypted proposals.
+
+Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` and `keyper audit list`. Revoke dependent approvals with `keyper policy disable github-user`. See [scope and limits](docs/actions.md#requests-and-policies).
 
 ## Python extensions
 

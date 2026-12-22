@@ -29,6 +29,24 @@ keyper run work.open-mrs --input project=123 --json
 
 `keyper action create NAME --template gitlab --credential work` opens an editor. `edit NAME` edits the draft, `show NAME` or `export NAME` prints the YAML, `disable NAME` revokes approval, and `delete NAME` removes it. Each import replaces the same-name draft. Authorize using `approve NAME`. Inputs are strings, public, and supplied separately with repeated `--input key=value`.
 
+## Requests and policies
+
+**Owner approval.** Use `keyper action import mrs.yaml --approve` for one terminal password and one review. Add `--script FILE.py` for a separate script. Import without this switch saves a draft. The combined command checks the managed credential, referenced fields and fingerprint, then commits the reviewed snapshot and approval together. Failure or cancellation preserves the previous state. Edit and reimport to change the stored copy. Press Enter or y for HTTP and ordinary Python. Type the exact name for commands or Python with `inject`. Injected Python also requires `--allow-plaintext` or the dashboard consent checkbox.
+
+**Owner policy.** Choose an unused rule name, authenticate and type the rule name to confirm. Prefer a fixed path. This example grants one GitLab endpoint with a fixed project ID. Replace the path placeholder in the YAML with `123` before requesting.
+
+```sh
+keyper policy add gitlab-read --credential work --host gitlab.com --method GET --path /api/v4/projects/123/merge_requests --header PRIVATE-TOKEN
+keyper policy list --json
+```
+
+**Agent.** Submit `keyper action request mrs.yaml --json` for a new action. An exit code of zero acknowledges submission. Run only on `status: approved`. Stop on `pending`. Requests never replace existing content. Repeating identical content returns its current status. Review an existing draft with `keyper action approve work.open-mrs` as owner, or use **Pending actions**. A rule applies to new requests only.
+
+- No rules means no automatic approval. A rule matches the exact HTTPS host including explicit port, method, managed credential and one credential field (`--field token` by default). `--header Authorization` requires `Bearer {{secret.token}}`. `PRIVATE-TOKEN` and `X-API-Key` require the field alone. The only additional allowed headers are Accept, Content-Type and User-Agent. Other credential placements, Basic, signing, Python and commands always need a human.
+- Omitting `--path` allows **every path** on that host. A fixed path matches a literal, not a pattern. Rules do not constrain public query parameters, bodies or returned fields. Trust the whole granted scope. Use dedicated least-privilege credentials and avoid endpoints that echo authentication or issue new credentials.
+- While locked, up to 32 proposals are sealed locally for evaluation upon unlock or the next authenticated use. Unlock once after upgrading an existing vault to initialize the inbox. A delayed name conflict produces `action.request.rejected`. The owner can recheck with `keyper audit list --json`.
+- `action.request.pending`, `action.approved.manual` and `action.approved.policy` distinguish outcomes. The last 500 events are retained. Automatic approvals include the rule name, action, digest and UTC time. If several rules match, the first by name wins. `keyper policy disable gitlab-read` revokes its grants without switching to another rule. Disabling, replacing or deleting a credential revokes approvals and disables its rules. Re-enabling the credential does not restore them. Choose a fresh name for a new rule.
+
 ## HTTP and signatures
 
 - Fixed HTTPS origin, no redirects. GET (default), POST, PUT, PATCH or DELETE. Path inputs are escaped single segments. Put query parameters in `query`. Avoid secrets in URLs because upstream infrastructure may log them.
@@ -78,7 +96,7 @@ keyper run local.sign --input build=17 --json
 > [!WARNING]
 > This is a standing grant to the approved script. Each run passes only the named fields through stdin as data, outside the source, arguments and environment. The script may store or transmit them anywhere. Review the entire script and confirm the fields via the CLI flag or dashboard checkbox. Do not combine `inject` with HTTP or command fields. Standalone scripts cannot use `client.request`. Never pass `secrets` via `--input`. Revoke access with `keyper action disable local.sign`.
 
-**Upgrading** changes the embedded SDK fingerprint. Restart any running Keyper service with the new binary and re-approve Python actions. Recheck older HTTP actions that used unquoted JSON numbers or booleans. Existing `command` actions are unchanged.
+**Upgrading** changes the embedded SDK fingerprint. Restart any running Keyper service with the new binary and re-approve Python actions. Recheck older HTTP actions that used unquoted JSON numbers or booleans. Migrate any credential references in command `env` to `stdin` and reapprove.
 
 ### Import a separate script
 
@@ -133,4 +151,4 @@ For this example change the GitLab YAML above to `type: python` and indent the c
 
 ## Trusted commands
 
-[Command example](../providers/command.yaml) uses a fixed absolute executable and static arguments. Choose a native binary you trust. Map secret fields in `env` or supply `stdin: "{{secret.token}}"`. Use a YAML block scalar if a trailing newline is required. Runtime arguments are rejected. There is no shell interpolation. The child receives plaintext and may retain it. Only the executable itself is fingerprinted, not its dependent files. Do not authorize a general interpreter, shell, plugin loader or a program with untrusted configuration.
+[Command example](../providers/command.yaml) uses a fixed absolute executable and static arguments. Choose a native binary you trust. Keep `env` static and public. Supply secret fields with `stdin: "{{secret.token}}"`. Use a YAML block scalar if a trailing newline is required. Runtime arguments are rejected. There is no shell interpolation. The child receives plaintext and may retain it. Only the executable itself is fingerprinted, not its dependent files. Do not authorize a general interpreter, shell, plugin loader or a program with untrusted configuration.

@@ -17,12 +17,15 @@ Run `keyper skill install --all` or `keyper skill install --agent claude`. Re-ru
 
 1. Check `keyper doctor --json` and expect `product: fine-keyper`. If the command name conflicts, check `fkeyper`.
 2. List approved operations with `keyper action list --json`. Inspect `keyper action show NAME --json` for the request shape.
-3. Run only the operation the user requested. Pass public string inputs with `--input name=value`. For example, `keyper run gitlab.example --input project=123 --json`.
-4. Exit 0 indicates success. On failure read structured stderr. Never retrieve a password or use `get`. Ask the owner to unlock or approve locally. Never retry non-idempotent calls blindly.
+3. If a new capability is necessary, submit a reference-only YAML proposal for the intended credential and destination with `keyper action request FILE.yaml --json`. Use `--script FILE.py` for a separate Python script. Only built-in HTTPS can qualify for automatic approval. Exit 0 may mean **pending**. Stop on `status: pending`, a conflict, or an existing unapproved draft. Report the name. Never rename and retry to bypass review.
+4. Run only the operation the user requested. Pass public string inputs with `--input name=value`. For example, `keyper run gitlab.example --input project=123 --json`.
+5. **Agents submit requests and run approved actions.** Never import, approve, change policy, enter confirmation text or use dashboard sessions. On failure read structured stderr. Never retrieve a password or use `get`. Ask the owner to unlock or approve locally. Never retry non-idempotent calls blindly.
 
 `plaintext: true` identifies a program or Python script that receives plaintext. Only run it when the user intends that specific action. Prefer a matching approved HTTPS template. Keyper supplies `secrets` internally. Never provide it through `--input` or ask the owner to paste it.
 
 ## 中文
+
+**Agent 只提交申请、运行已批准的动作。** 缺少所需能力且已明确目标和凭据时，准备只含字段引用的 YAML，执行 `keyper action request FILE.yaml --json`。独立脚本可带 `--script FILE.py`，需人工审核。只有内置 HTTPS 模板可按规则自动获批。退出码为零不代表获批。收到 `pending`、同名冲突或发现未批准动作时，只报告名称并停止。禁止导入、批准、改规则、代填确认、使用面板会话或换名重试。
 
 `plaintext: true` 表示程序或 Python 脚本可接收明文。仅在用户明确要运行该操作时使用。优先选用合适的已批准 HTTPS 模板。`secrets` 由 Keyper 在内部传入，切勿通过 `--input` 提供或要求用户粘贴。
 

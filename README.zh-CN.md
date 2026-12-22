@@ -90,9 +90,9 @@ keyper action approve github.example
 keyper run github.example --json
 ```
 
-`test` 只检查配置和绑定，不发送请求。批准前阅读完整 YAML，输入操作名确认。
+也可以把上面的三条 `action` 命令合成 `keyper action import providers/github.yaml --approve`。输入一次口令，核对完整快照后回车或输入 **y**。单独执行 `test` 只检查绑定，不发送请求。固定程序和带 `inject` 的 Python 仍需逐字输入动作名，后者还需 `--allow-plaintext`。
 
-也可以在管理页创建 `github` 凭据，字段名填 `token`，进入「模板 → github → 使用模板」，保存草稿，再到「操作」中审核并执行。
+面板可选。登录后，在「操作 → 新建操作」导入 YAML，再到「待处理动作 → 审核」查看并批准，全程无需再次输入口令。
 
 ### 4. 安装 Agent Skill
 
@@ -103,6 +103,24 @@ keyper action list --json
 ```
 
 新开一个 Agent 会话，尝试说「用 Fine Keyper 已批准的 github.example 查一下当前 GitHub 账号」。Skill 自身不包含凭据。详见 [Agent 使用指南](docs/agents.md)。
+
+## 让 Agent 自助申请
+
+默认没有规则，所有新申请都等待人工审核。下面是独立于快速上手的示例，假设已创建 `github` 凭据，尚未导入同名动作。所有者在私人终端设置规则，Agent 只需提交申请。
+
+```sh
+keyper policy add github-user --credential github --host api.github.com --method GET --path /user
+```
+
+Agent 提交申请
+
+```sh
+keyper action request providers/github.yaml --json
+```
+
+Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运行 `keyper run github.example --json`。`pending` 表示等待，不能自行批准。系统密钥库可用或已有解锁会话时，匹配后即可直接运行。锁定时申请加密排队。
+
+自动批准仅限受约束的内置 HTTPS 请求。用 `keyper policy list` 查看规则，`keyper audit list` 查阅记录，`keyper policy disable github-user` 停用规则并撤销关联批准。[策略范围与限制](docs/actions.zh-CN.md#申请与策略)
 
 ## Python 动态扩展
 
