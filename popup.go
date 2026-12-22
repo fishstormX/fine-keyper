@@ -16,6 +16,9 @@ import (
 //go:embed native/dialog.js
 var macScript string
 
+//go:embed docs/images/pip.svg
+var appIcon string
+
 //go:embed native/dialog.ps1
 var windowsScript string
 
@@ -25,6 +28,7 @@ var noWindow = errors.New("native input unavailable")
 var cancelled = errors.New("secure input cancelled")
 
 type dialogRequest struct {
+	Icon    string   `json:"icon,omitempty"`
 	Title   string   `json:"title,omitempty"`
 	Summary string   `json:"summary,omitempty"`
 	Labels  messages `json:"labels,omitempty"`
@@ -59,6 +63,9 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 			return reply, noWindow
 		}
 		return zenityReview(ctx, request)
+	}
+	if runtime.GOOS == "darwin" {
+		request.Icon = appIcon
 	}
 	request.Labels = messages{}
 	for _, key := range []string{"Details", "Hide details", "Later", "Approve", "Reject", "OK", "Cancel", "Value", "Confirm", "New vault password", "Confirm password", "Hidden input"} {

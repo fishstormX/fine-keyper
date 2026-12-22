@@ -8,6 +8,10 @@ function run() {
     app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
     const alert = $.NSAlert.alloc.init
     alert.messageText = "Fine Keyper"
+    if (req.icon) {
+        const icon = $.NSImage.alloc.initWithData($(req.icon).dataUsingEncoding($.NSUTF8StringEncoding))
+        if (icon && icon.isValid) alert.icon = icon
+    }
     const t = req.labels
     const inputs = []
     let controller
@@ -27,7 +31,7 @@ function run() {
         text.editable = false
         text.verticallyResizable = true
         text.textContainer.widthTracksTextView = true
-        text.font = $.NSFont.userFixedPitchFontOfSize(12)
+        text.font = $.NSFont.userFixedPitchFontOfSize(11)
         text.string = req.review
         pane.documentView = text
         let expanded = false
