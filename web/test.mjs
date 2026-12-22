@@ -151,10 +151,8 @@ try {
     true,
   );
   writeFileSync(file, source.replace("demo.yaml", "agent.request"));
-  assert.equal(
-    JSON.parse(cli("action", "request", file, "--json")).status,
-    "pending",
-  );
+  const proposal = JSON.parse(cli("action", "request", file, "--json"));
+  assert.equal(proposal.status, "pending");
   await click("Refresh");
   await click("Review");
   await sessionClick("Review and approve");
@@ -162,6 +160,10 @@ try {
   assert.equal(
     JSON.parse(cli("action", "list", "--json"))["agent.request"].approved,
     true,
+  );
+  assert.equal(
+    JSON.parse(cli("approvals", "status", proposal.ticket, "--json")).status,
+    "approved",
   );
   await tab("Actions");
   if (JSON.parse(cli("doctor", "--json")).python) {
@@ -182,20 +184,18 @@ try {
     await sessionClick("Save action draft");
     await dialog.waitFor({ state: "hidden" });
     await click("Review");
-    const consent = dialog.getByRole("checkbox");
-    await consent.waitFor();
-    await sessionClick("Review and approve");
-    const status = () =>
-      JSON.parse(cli("action", "list", "--json"))["local.python"];
-    assert.equal(status().approved, false);
-    await consent.check();
-    await field("confirm", "local.python");
-    await sessionClick("Review and approve");
+    await dialog
+      .getByText("keyper action approve local.python --allow-plaintext")
+      .waitFor();
+    assert.equal(
+      await dialog.getByRole("button", { name: "Review and approve" }).count(),
+      0,
+    );
+    const status = JSON.parse(cli("action", "list", "--json"))["local.python"];
+    assert.equal(status.plaintext, true);
+    assert.equal(status.approved, false);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(status().plaintext, true);
-    assert.deepEqual(JSON.parse(cli("run", "local.python", "--json")), [
-      "token",
-    ]);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await click("中文");

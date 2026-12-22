@@ -253,8 +253,6 @@ function App() {
       if (op === "action.approve") {
         body.digest = f.digest;
         body.updated = f.updated;
-        body.confirm = str("confirm");
-        body.allowPlaintext = data.has("allowPlaintext");
       }
       if (op === "run") body.values = JSON.parse(str("inputs") || "{}");
       const response = await request(op, body);
@@ -811,26 +809,28 @@ function App() {
                 ) : (
                   <code>{f.digest}</code>
                 )}
-                {(f.type === "command" || !!f.inject?.length) && (
-                  <label>
-                    {t(
-                      "Type the exact action name to approve plaintext access",
-                      "逐字输入动作名以确认明文访问",
-                    )}
-                    <input required name="confirm" autoComplete="off" />
-                  </label>
-                )}
-                {!!f.inject?.length && (
-                  <label className="warning consent">
-                    <input name="allowPlaintext" type="checkbox" required />
-                    <span>
+                {f.type !== "http" && (
+                  <>
+                    <p>
                       {t(
-                        "I allow this Python script to read these fields in plaintext and understand it can store or send them to any destination.",
-                        "我允许此 Python 脚本读取下列字段的明文，了解它可以保存这些值或发往任意地址。",
+                        "Review the code and type the exact action name in a private terminal.",
+                        "请检查完整代码，在私人终端运行下方命令并逐字输入动作名。",
                       )}
-                      <strong> {f.inject.join(", ")}</strong>
-                    </span>
-                  </label>
+                    </p>
+                    {!!f.inject?.length && (
+                      <p className="warning">
+                        {t(
+                          "This script can read, store or transmit these plaintext fields.",
+                          "该脚本能读取、保存或发送以下字段的明文。",
+                        )}{" "}
+                        <strong>{f.inject.join(", ")}</strong>
+                      </p>
+                    )}
+                    <code>
+                      keyper action approve {f.name}
+                      {f.inject?.length ? " --allow-plaintext" : ""}
+                    </code>
+                  </>
                 )}
               </>
             )}
@@ -842,7 +842,7 @@ function App() {
             )}
             {f.op === "result" ? (
               <pre>{result}</pre>
-            ) : (
+            ) : f.op === "action.approve" && f.type !== "http" ? null : (
               <>
                 {!["run", "action.save", "action.approve"].includes(f.op) &&
                   auth}

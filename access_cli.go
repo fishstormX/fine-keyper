@@ -15,6 +15,7 @@ import (
 )
 
 type clientOptions struct {
+	terminal             bool
 	owner                bool
 	role, socket, ticket string
 	wait                 time.Duration
@@ -52,6 +53,8 @@ func options(args []string) (clientOptions, []string, error) {
 				}
 				o.wait = time.Duration(n) * time.Second
 			}
+		case "--terminal", "--json":
+			o.terminal = true
 		case "--owner":
 			o.owner = true
 		case "--wait":
@@ -94,17 +97,20 @@ func (v *Vault) permissions() (Rights, error) {
 
 func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 	j.Ticket = o.ticket
+	end := time.Now().Add(o.wait)
+	if o.wait > 0 {
+		j.PromptSeconds = int(o.wait / time.Second)
+	}
 	result, err := v.local(j)
 	if err != nil || o.wait == 0 || j.Ticket != "" {
 		return result, err
 	}
 	pending, err := decodeAs[Decision](result)
-	if err != nil || pending.Status != "pending" || pending.Ticket == "" {
+	if err != nil || pending.Status != "pending" || pending.Ticket == "" || pending.Prompted {
 		return result, nil
 	}
-	end := time.Now().Add(o.wait)
 	for time.Now().Before(end) {
-		time.Sleep(time.Second)
+		time.Sleep(min(time.Second, time.Until(end)))
 		data, err := v.local(Job{Op: "approval.status", Ticket: pending.Ticket})
 		if err != nil {
 			return nil, err
@@ -119,6 +125,9 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 		if status.Status == "approved" && j.Op == "run" {
 			j.Ticket = pending.Ticket
 			return v.local(j)
+		}
+		if status.Status == "rejected" {
+			return nil, declined(pending.Ticket)
 		}
 		pending.Status = status.Status
 		return pending, nil
@@ -181,7 +190,7 @@ func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
 			if !fieldName.MatchString(field) {
 				return nil, invalid, true
 			}
-			value, err := secret(field)
+			value, err := v.input(field, false)
 			if err != nil {
 				return nil, err, true
 			}
@@ -202,7 +211,7 @@ func (v *Vault) approvals(args []string) (any, error) {
 	}
 	call := v.local
 	if !v.remote && !has(args, "--reviewer") {
-		pw, err := secret("Vault password")
+		pw, err := v.input("Vault password", false)
 		if err != nil {
 			return nil, err
 		}
@@ -219,17 +228,23 @@ func (v *Vault) approvals(args []string) (any, error) {
 	case "show":
 		return call(Job{Op: "approval.show", Ticket: id})
 	case "watch":
-		return watchApprovals(call, has(args, "--popup"))
+		if has(args, "--popup") {
+			if v.remote || has(args, "--reviewer") {
+				return nil, errors.New("delegated reviewers must use terminal review")
+			}
+			return v.recoverPrompts(call)
+		}
+		return v.watchApprovals(call)
 	case "reject":
 		return call(Job{Op: "approval.reject", Ticket: id})
 	default:
-		return reviewTicket(call, id, has(args, "--allow-plaintext"), false)
+		return reviewTicket(call, id, has(args, "--allow-plaintext"))
 	}
 }
 
 type reviewCall func(Job) (any, error)
 
-func reviewTicket(call reviewCall, id string, allowPlaintext, popup bool) (any, error) {
+func reviewTicket(call reviewCall, id string, allowPlaintext bool) (any, error) {
 	data, err := call(Job{Op: "approval.show", Ticket: id})
 	if err != nil {
 		return nil, err
@@ -243,26 +258,11 @@ func reviewTicket(call reviewCall, id string, allowPlaintext, popup bool) (any, 
 		j.Digest = view.Review.Digest
 	}
 	raw, _ := json.MarshalIndent(view, "", "  ")
-	// The OS dialog never receives key values. Code grants require a full
-	// terminal review, including the existing exact-name plaintext prompt.
-	if popup && len(raw) <= 2400 && (view.Review == nil || view.Review.Type == "http") {
-		choice := systemPrompt(string(raw))
-		if choice == "reject" {
-			return call(Job{Op: "approval.reject", Ticket: id})
-		}
-		if choice == "approve" {
-			j.Updated = view.Snapshot
-			return call(j)
-		}
-		if choice == "later" {
-			return nil, nil
-		}
-	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil, errors.New("approval requires an interactive terminal")
 	}
 	fmt.Fprintln(os.Stderr, string(raw))
-	if view.Op == "action.add" {
+	if view.Op == "action.add" || view.Review != nil && view.Review.Type != "http" {
 		if err := confirmReview(&j, *view.Review, os.Stdin, os.Stderr); err != nil {
 			return nil, err
 		}
@@ -277,8 +277,13 @@ func reviewTicket(call reviewCall, id string, allowPlaintext, popup bool) (any, 
 	return call(j)
 }
 
-func watchApprovals(call reviewCall, popup bool) (any, error) {
+func (v *Vault) watchApprovals(call reviewCall) (any, error) {
 	fmt.Fprintln(os.Stderr, "Watching approval requests. Ctrl+C stops the reviewer.")
+	wait, close, err := v.watchChanges(call)
+	if err != nil {
+		return nil, err
+	}
+	defer close()
 	seen := map[string]bool{}
 	for {
 		data, err := call(Job{Op: "approval.list"})
@@ -294,13 +299,15 @@ func watchApprovals(call reviewCall, popup bool) (any, error) {
 				continue
 			}
 			seen[v.ID] = true
-			result, err := reviewTicket(call, v.ID, false, popup)
+			result, err := reviewTicket(call, v.ID, false)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 			} else if result != nil {
 				json.NewEncoder(os.Stdout).Encode(result)
 			}
 		}
-		time.Sleep(2 * time.Second)
+		if err := wait(); err != nil {
+			return nil, err
+		}
 	}
 }

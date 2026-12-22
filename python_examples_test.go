@@ -115,7 +115,7 @@ func TestPythonExamples(t *testing.T) {
 			must(t, err)
 			state, _, err := v.read(keys[:32])
 			must(t, err)
-			_, err = v.admin(Job{Op: "action.approve", Name: a.Name, Digest: digest, Updated: state.Items[a.Credential].Updated}, keys)
+			_, err = v.admin(Job{Op: "action.approve", Name: a.Name, Confirm: a.Name, Digest: digest, Updated: state.Items[a.Credential].Updated}, keys)
 			must(t, err)
 			result, err := v.run(keys[:32], a.Name, tc.inputs)
 			must(t, err)

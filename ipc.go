@@ -9,6 +9,7 @@ import (
 )
 
 type wireReply struct {
+	Check bool            `json:"check,omitempty"`
 	Data  json.RawMessage `json:"data,omitempty"`
 	Error string          `json:"error,omitempty"`
 }
@@ -18,10 +19,14 @@ type wireReply struct {
 // (Windows identifies the token attached to the last pipe message).
 func (h *serviceHost) servePeer(c net.Conn) {
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(80 * time.Second))
+	c.SetDeadline(time.Now().Add(80*time.Second + promptLimit))
 	var j Job
-	if json.NewDecoder(io.LimitReader(c, 2<<20)).Decode(&j) != nil || j.Password != "" || !clientOperation(j.Op) {
+	dec := json.NewDecoder(io.LimitReader(c, 2<<20))
+	if dec.Decode(&j) != nil || j.Password != "" || !clientOperation(j.Op) {
 		return
+	}
+	if j.CheckSource {
+		j.verify = sourceVerifier(dec, c, nil)
 	}
 	id, err := peerID(c)
 	var result any
@@ -32,6 +37,23 @@ func (h *serviceHost) servePeer(c net.Conn) {
 	} else {
 		err = forbidden
 	}
+	writeReply(c, result, err)
+}
+
+// The desktop service never opens an agent-supplied path. After a positive
+// human decision the submitting CLI can veto it if its input file changed.
+// A client response alone can never grant approval.
+func sourceVerifier(dec *json.Decoder, w io.Writer, flush func() error) func() bool {
+	return func() bool {
+		if json.NewEncoder(w).Encode(wireReply{Check: true}) != nil || flush != nil && flush() != nil {
+			return false
+		}
+		var unchanged bool
+		return dec.Decode(&unchanged) == nil && unchanged
+	}
+}
+
+func writeReply(c io.Writer, result any, err error) {
 	var reply wireReply
 	if err == nil {
 		reply.Data, err = json.Marshal(result)
@@ -66,18 +88,38 @@ func socketCall(path string, j Job) (any, error) {
 		return nil, err
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(85 * time.Second))
+	c.SetDeadline(time.Now().Add(85*time.Second + promptLimit))
 	if err = json.NewEncoder(c).Encode(j); err != nil {
 		return nil, err
 	}
+	return readReply(c, c, j.verify)
+}
+
+func readReply(input io.Reader, output io.Writer, verify func() bool) (any, error) {
+	dec := json.NewDecoder(io.LimitReader(input, 16<<20))
 	var r wireReply
-	if err = json.NewDecoder(io.LimitReader(c, 16<<20)).Decode(&r); err != nil {
+	if err := dec.Decode(&r); err != nil {
 		return nil, err
+	}
+	if r.Check {
+		if verify == nil {
+			return nil, stale
+		}
+		if err := json.NewEncoder(output).Encode(verify()); err != nil {
+			return nil, err
+		}
+		r = wireReply{}
+		if err := dec.Decode(&r); err != nil {
+			return nil, err
+		}
+	}
+	if r.Error == locked.Error() {
+		return nil, locked
 	}
 	if r.Error != "" {
 		return nil, errors.New(r.Error)
 	}
 	var data any
-	err = json.Unmarshal(r.Data, &data)
+	err := json.Unmarshal(r.Data, &data)
 	return data, err
 }

@@ -184,7 +184,7 @@ func TestRequestBoundaries(t *testing.T) {
 			fp, err := fingerprint(a, src)
 			must(t, err)
 			return v.change(k[:32], func(s *State) error {
-				return s.action(Job{Op: "action.approve", Name: a.Name, Digest: fp, Updated: s.Items[a.Credential].Updated})
+				return s.action(Job{Op: "action.approve", Name: a.Name, Confirm: a.Name, Digest: fp, Updated: s.Items[a.Credential].Updated})
 			})
 		}
 		must(t, save())

@@ -176,7 +176,7 @@ func (v *Vault) configure(args []string) (any, error) {
 	default:
 		return nil, errors.New("use access apply FILE.yaml, show or reset")
 	}
-	pw, err := secret("Vault password")
+	pw, err := v.input("Vault password", false)
 	if err != nil {
 		return nil, err
 	}

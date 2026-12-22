@@ -184,6 +184,9 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 	}
 	switch info.Op {
 	case "key.use":
+		if view.Review.Type != "http" && (j.Confirm != info.Name || len(view.Review.Inject) > 0 && !j.AllowPlaintext) {
+			return info, forbidden
+		}
 		if j.Digest != view.Review.Digest {
 			return info, stale
 		}
@@ -386,6 +389,9 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 	}
 	if execution != nil {
 		return v.execute(key, j.Name, j.Values, *execution, a)
+	}
+	if d, ok := result.(Decision); ok && d.Status == "pending" && d.Ticket != "" && !j.NoPopup && v.dialog != nil && (j.Op == "action.request" || j.Op == "run") {
+		return v.promptSubmitted(j, key, a, d)
 	}
 	return result, nil
 }

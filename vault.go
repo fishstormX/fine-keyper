@@ -32,6 +32,8 @@ var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
 var b64 = base64.RawURLEncoding
 
 type Vault struct {
+	dialog       dialogFunc
+	purpose      string
 	role, socket string
 	remote       bool
 

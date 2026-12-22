@@ -128,8 +128,8 @@ func (s *State) approve(j Job) error {
 	if r.Digest != j.Digest || r.Updated != j.Updated {
 		return errors.New("action or credential changed; review again")
 	}
-	if (r.Type == "command" || len(r.Inject) > 0) && j.Confirm != j.Name {
-		return errors.New("type the exact action name to approve plaintext access")
+	if (r.Type != "http" || len(r.Inject) > 0) && j.Confirm != j.Name {
+		return errors.New("type the exact action name to approve code")
 	}
 	if len(r.Inject) > 0 && !j.AllowPlaintext {
 		return errors.New("explicit approval required for plaintext Python access")
@@ -251,11 +251,12 @@ func (s *State) policy(j Job) error {
 }
 
 type Decision struct {
-	Ticket string `json:"ticket,omitempty"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Rule   string `json:"rule,omitempty"`
-	Digest string `json:"digest"`
+	Prompted bool   `json:"prompted,omitempty"`
+	Ticket   string `json:"ticket,omitempty"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Rule     string `json:"rule,omitempty"`
+	Digest   string `json:"digest"`
 }
 
 func pending(a Action, source string) Decision {

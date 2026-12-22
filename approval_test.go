@@ -23,7 +23,7 @@ func TestConfirmations(t *testing.T) {
 		inject, allow, ok bool
 	}{
 		{"http", "\n", false, false, true}, {"http", "y\n", false, false, true}, {"http", "n\n", false, false, false},
-		{"http", "", false, false, false}, {"python", "\r\n", false, false, true},
+		{"http", "", false, false, false}, {"python", "\r\n", false, false, false}, {"python", "demo\n", false, false, true},
 		{"python", "demo\n", true, false, false}, {"python", "\n", true, true, false},
 		{"python", "demo\n", true, true, true}, {"command", "y\n", false, true, false},
 		{"command", "demo \n", false, false, false}, {"command", "demo\n", false, false, true},

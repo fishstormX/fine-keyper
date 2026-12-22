@@ -26,6 +26,11 @@ import (
 var files embed.FS
 
 type Job struct {
+	NoPopup       bool `json:"noPopup,omitempty"`
+	PromptSeconds int  `json:"promptSeconds,omitempty"`
+	CheckSource   bool `json:"checkSource,omitempty"`
+	verify        func() bool
+
 	Role   string `json:"role,omitempty"`
 	Ticket string `json:"ticket,omitempty"`
 
@@ -82,7 +87,7 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 
 func clientOperation(op string) bool {
 	switch op {
-	case "ready", "list", "permissions", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
+	case "ready", "list", "permissions", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
 		return true
 	}
 	return false
@@ -99,8 +104,8 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 		return nil, err
 	}
 	switch j.Op {
-	case "permissions", "list", "review", "approval.list", "approval.show", "approval.status":
-		s, _, err := v.read(key)
+	case "permissions", "list", "review", "approval.revision", "approval.list", "approval.show", "approval.status":
+		s, rev, err := v.read(key)
 		if err != nil {
 			return nil, err
 		}
@@ -109,6 +114,11 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return nil, err
 		}
 		switch j.Op {
+		case "approval.revision":
+			if !r.Reviewer && !owner {
+				return nil, forbidden
+			}
+			return rev, nil
 		case "permissions":
 			return r, nil
 		case "list":
@@ -213,7 +223,7 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 		}
 		return nil, errors.New("management requires local sign-in")
 	}
-	if j.Op == "run" || j.Op == "ready" || j.Op == "list" || j.Op == "review" {
+	if j.Op == "action.request" || j.Op == "run" || j.Op == "ready" || j.Op == "list" || j.Op == "review" {
 		return h.v.useAs(j, key, localActor(""), true)
 	}
 	// Never grant this capability to the on-disk CLI session token.
@@ -225,7 +235,18 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 			}
 			j.Name = a.Name
 		}
-		err := h.v.change(key, func(s *State) error { return s.action(j) })
+		err := h.v.change(key, func(s *State) error {
+			if j.Op == "action.approve" {
+				a, err := parse(s.Actions[j.Name].Source)
+				if err != nil {
+					return err
+				}
+				if a.Type != "http" || a.plaintext() {
+					return errors.New("code approval requires a terminal: keyper action approve NAME (add --allow-plaintext for inject)")
+				}
+			}
+			return s.action(j)
+		})
 		return map[string]bool{"ok": err == nil}, err
 	}
 	if j.Op == "policy.add" || j.Op == "policy.disable" {
@@ -282,12 +303,26 @@ func (h *serviceHost) handler() http.Handler {
 			return
 		}
 		var j Job
-		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&j) != nil {
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
+		if dec.Decode(&j) != nil {
 			http.Error(w, "invalid JSON", 400)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		data, err := h.api(j, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if j.CheckSource && r.Header.Get("Keyper-Source-Check") == "1" && equal(h.ep.Token, auth) {
+			rc := http.NewResponseController(w)
+			if rc.EnableFullDuplex() != nil {
+				http.Error(w, "cannot verify source", 400)
+				return
+			}
+			_ = rc.SetReadDeadline(time.Now().Add(promptLimit + 10*time.Second))
+			j.verify = sourceVerifier(dec, w, rc.Flush)
+			data, err := h.api(j, auth)
+			writeReply(w, data, err)
+			return
+		}
+		data, err := h.api(j, auth)
 		if err != nil {
 			w.WriteHeader(400)
 			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
@@ -346,7 +381,7 @@ func (v *Vault) serve(password string) error {
 	}
 	defer os.Remove(v.endpoint())
 	fmt.Printf("Fine Keyper · http://%s\nKeep this terminal open. Ctrl+C stops the local service.\n", h.ep.Addr)
-	srv := http.Server{Handler: h.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+	srv := http.Server{Handler: h.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90*time.Second + promptLimit, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	go func() { <-ctx.Done(); _ = srv.Close() }()
@@ -357,6 +392,8 @@ func (v *Vault) serve(password string) error {
 }
 func (v *Vault) local(j Job) (any, error) {
 	j.Role = v.role
+	j.NoPopup = v.dialog == nil
+	j.CheckSource = !j.NoPopup && j.verify != nil
 	if v.remote {
 		return socketCall(v.socket, j)
 	}
@@ -376,15 +413,29 @@ func (v *Vault) dispatch(j Job) (any, error) {
 			j.Op = "scoped." + j.Op
 		}
 		b, _ := json.Marshal(j)
-		req, _ := http.NewRequest("POST", "http://"+e.Addr+"/api", bytes.NewReader(b))
+		var body io.Reader = bytes.NewReader(b)
+		var check *io.PipeWriter
+		if j.CheckSource {
+			r, w := io.Pipe()
+			defer w.Close()
+			check = w
+			body = io.MultiReader(body, r)
+		}
+		req, _ := http.NewRequest("POST", "http://"+e.Addr+"/api", body)
+		if check != nil {
+			req.Header.Set("Keyper-Source-Check", "1")
+		}
 		req.Header.Set("Authorization", "Bearer "+e.Token)
 		req.Header.Set("Content-Type", "application/json")
-		c := http.Client{Timeout: 75 * time.Second, Transport: &http.Transport{}, CheckRedirect: httpClient.CheckRedirect}
+		c := http.Client{Timeout: 85*time.Second + promptLimit, Transport: &http.Transport{}, CheckRedirect: httpClient.CheckRedirect}
 		res, err := c.Do(req)
 		if err != nil {
 			return nil, errors.New("local service unavailable")
 		}
 		defer res.Body.Close()
+		if check != nil && res.StatusCode == http.StatusOK {
+			return readReply(res.Body, check, j.verify)
+		}
 		raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
 		if err != nil {
 			return nil, err

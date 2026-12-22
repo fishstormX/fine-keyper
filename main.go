@@ -38,13 +38,16 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper access apply FILE.yaml | show | reset
   keyper permissions [OP] [--role NAME] [--socket PATH]
   keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
-  keyper approvals status ID | watch [--popup]
+  keyper approvals status ID | watch [--popup]  Optional recovery only
   keyper audit list [--owner]
   keyper skill install|status|uninstall [--all | --agent NAME]
 Owner: --owner requires the vault password for local management. Use approvals list --reviewer on a delegated account.
 Select an assigned public role with --role NAME. Use --socket PATH for an OS-authenticated service.
 Use --wait [--timeout SECONDS] for proposals, managed writes and runs. Resume a run with --ticket ID.
-Use --json for structured output. Management requires an interactive terminal.
+Eligible HTTPS requests prompt immediately on the owner desktop. No watcher required.
+macOS/Windows use native secure input. --terminal, --json, SSH and headless sessions
+skip dialogs. --json keeps stdout structured. Code approval needs a terminal and exact name.
+approvals watch follows changes in a terminal. watch --popup reviews pending HTTPS tickets once.
 Import --approve validates and confirms once. Action test validates without sending. Run executes only approved actions.`
 
 func main() {
@@ -54,6 +57,7 @@ func main() {
 	for _, x := range args {
 		if x == "--json" {
 			jsonMode = true
+			words = append(words, "--terminal")
 		} else if x == "--help" || x == "-h" {
 			fmt.Println(usage)
 			return
@@ -170,6 +174,16 @@ func cli(a []string) (any, error) {
 		defer v.db.Close()
 		v.socket, v.role = o.socket, o.role
 	}
+	if !o.terminal && !remoteSession() && !has(a, "--reviewer") {
+		v.dialog = systemDialog
+	}
+	if remote && op == "approvals" {
+		v.dialog = nil
+	}
+	v.purpose = op
+	if validName.MatchString(name) {
+		v.purpose += " " + name
+	}
 	scoped := remote || o.role != ""
 	if scoped && !slices.Contains([]string{"doctor", "list", "permissions", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
 		return nil, forbidden
@@ -187,13 +201,9 @@ func cli(a []string) (any, error) {
 		if v.id != "" {
 			return nil, errors.New("vault already exists")
 		}
-		p, err := secret("New vault password (12+ characters)")
+		p, err := v.input("New vault password (12+ characters)", true)
 		if err != nil {
 			return nil, err
-		}
-		again, err := secret("Confirm password")
-		if err != nil || p != again {
-			return nil, errors.New("passwords do not match")
 		}
 		if err = v.init(p, has(a, "--manual")); err != nil {
 			return nil, err
@@ -228,7 +238,7 @@ func cli(a []string) (any, error) {
 	case "ui":
 		return nil, v.serve("")
 	case "unlock":
-		p, err := secret("Vault password")
+		p, err := v.input("Vault password", false)
 		if err != nil {
 			return nil, err
 		}
@@ -253,7 +263,10 @@ func cli(a []string) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			return v.dispatchCLI(Job{Op: "action.request", Source: job.Source}, o)
+			return v.dispatchCLI(Job{Op: "action.request", Source: job.Source, verify: func() bool {
+				current, _, err := importOptions(a[2:], true)
+				return err == nil && current.Source == job.Source
+			}}, o)
 		}
 		if op == "action" && name != "list" && name != "show" && name != "export" {
 			if scoped {
@@ -266,7 +279,7 @@ func cli(a []string) (any, error) {
 			break
 		}
 		if op == "audit" && o.owner {
-			pw, err := secret("Vault password")
+			pw, err := v.input("Vault password", false)
 			if err != nil {
 				return nil, err
 			}
@@ -311,7 +324,10 @@ func cli(a []string) (any, error) {
 	default:
 		return nil, errors.New("unknown command; see keyper --help")
 	}
-	p, err := secret("Vault password")
+	if op == "get" && !term.IsTerminal(int(os.Stdin.Fd())) {
+		return nil, errors.New("manual retrieval requires an interactive terminal")
+	}
+	p, err := v.input("Vault password", false)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +361,7 @@ func cli(a []string) (any, error) {
 			if !fieldName.MatchString(k) {
 				return nil, invalid
 			}
-			val, err := secret(k)
+			val, err := v.input(k, false)
 			if err != nil {
 				return nil, err
 			}
@@ -403,7 +419,7 @@ func importAction(args []string) (Job, error) {
 
 func manageAction(v *Vault, a []string) (any, error) {
 	op, n := arg(a, 0), arg(a, 1)
-	p, err := secret("Vault password")
+	p, err := v.input("Vault password", false)
 	if err != nil {
 		return nil, err
 	}
@@ -546,6 +562,9 @@ func importOptions(args []string, request bool) (Job, bool, error) {
 }
 
 func confirmReview(j *Job, r Review, in io.Reader, out io.Writer) error {
+	if f, ok := in.(*os.File); ok && !term.IsTerminal(int(f.Fd())) {
+		return errors.New("approval requires an interactive terminal")
+	}
 	fmt.Fprintf(out, "Review action %s (%s) • %s\n%s\n", j.Name, r.Type, r.Digest, r.Source)
 	if r.Type == "python" {
 		fmt.Fprintln(out, "Python executes as your OS account. Review the full script.")
@@ -556,9 +575,9 @@ func confirmReview(j *Job, r Review, in io.Reader, out io.Writer) error {
 			return errors.New("review the script, then approve with --allow-plaintext to grant access")
 		}
 	}
-	strict := r.Type == "command" || len(r.Inject) > 0
+	strict := r.Type != "http" || len(r.Inject) > 0
 	if strict {
-		fmt.Fprint(out, "TRUSTED PROGRAM: receives plaintext credentials. Type the exact action name to approve: ")
+		fmt.Fprint(out, "Type the exact action name to approve: ")
 	} else {
 		fmt.Fprint(out, "Review destination and data. Approve? [Y/n] ")
 	}
@@ -575,7 +594,7 @@ func managePolicy(v *Vault, args []string) (any, error) {
 	op, name := arg(args, 0), arg(args, 1)
 	if op == "list" {
 		if v.configured() {
-			pw, err := secret("Vault password")
+			pw, err := v.input("Vault password", false)
 			if err != nil {
 				return nil, err
 			}
@@ -617,7 +636,7 @@ func managePolicy(v *Vault, args []string) (any, error) {
 	default:
 		return nil, errors.New("use policy add, list or disable")
 	}
-	pw, err := secret("Vault password")
+	pw, err := v.input("Vault password", false)
 	if err != nil {
 		return nil, err
 	}
@@ -636,6 +655,9 @@ func managePolicy(v *Vault, args []string) (any, error) {
 		}
 		data, _ := json.MarshalIndent(j.Policy, "", "  ")
 		fmt.Fprintf(os.Stderr, "Auto-approve matching HTTPS requests. An omitted path grants ALL paths.\n%s\nType the rule name to enable: ", data)
+		if !term.IsTerminal(int(os.Stdin.Fd())) {
+			return nil, errors.New("policy approval requires an interactive terminal")
+		}
 		answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil || strings.TrimRight(answer, "\r\n") != name {
 			return nil, errors.New("cancelled")
