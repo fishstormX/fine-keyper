@@ -128,7 +128,9 @@ Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运�
 
 ## 系统用户、模型角色与逐次审批
 
-你可以告诉 Codex「用 Fine Keyper 的 `codex` 角色执行」。所有者在[配置文件](examples/access.yaml)里按系统用户分配角色，为新增动作、用钥、删除密钥等操作分别选择 `allow`（无需额外审批）、`ask`（需审批）或 `deny`（禁止）。角色名可以公开，权限受系统账号限制。
+你可以告诉 Codex「用 Fine Keyper 的 `codex` 角色执行」。打开 `keyper ui` 的 **设置 → 权限与审批**，选择运行模型的系统账号，创建并分配 `codex` 角色。每项操作可单独选择「不允许」「需要审批」「无需审批」。页面会预览实际权限，账号与角色取更严格的一档。勾选「必须指定角色」后，未带角色的调用会被拒绝。同一账号下的程序都能选用分配给该账号的任一角色。
+
+核对变更后，输入保险箱口令保存。应用或重置权限会清除未完成的票据并撤销策略自动批准。也可在私人终端应用[配置文件](examples/access.yaml)。已用面板配置时，跳过以下第一条命令。
 
 ```sh
 keyper access apply examples/access.yaml
@@ -139,6 +141,8 @@ keyper --role codex run github.example --wait --timeout 300
 示例要求明确指定角色，每次用钥都需审批，禁止删除密钥。内置 HTTPS 动作在 `ask` 下会直接在所有者桌面弹出确认框，无需启动监听。先核对批准范围是单次请求还是后续调用。点「查看详情」可检查参数、指纹、票号和源码，选「稍后」保留待定票据。`--json` 只控制输出格式。需要 JSON 输出且不弹窗时，使用 `--json --terminal`。需要补审时，所有者运行一次 `keyper approvals watch --popup` 即可。新动作仍受目标策略和代码审核限制。详见[权限配置与跨账号审批](docs/access.zh-CN.md)。
 
 ## Python 动态扩展
+
+用 YAML 描述动作，用单独的 `.py` 文件编写代码。在 **操作 → 新建操作** 中导入含 `type: python`、不含 `script` 的 YAML，点「添加 Python 脚本」选择文件或粘贴代码。命令行可用 `--script` 导入同一对文件。两种方式都保存完整源码供审核。
 
 **默认模式**下，Python 可以动态构造嵌套对象和数组，例如聊天请求的 `messages`。脚本通过内置的 `client.request` 调用已批准的 HTTPS 模板，由 Keyper 填入凭据、发送请求并筛选响应。无需用 pip 安装依赖。
 

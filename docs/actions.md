@@ -100,6 +100,8 @@ keyper run local.sign --input build=17 --json
 
 ### Import a separate script
 
+In `keyper ui`, choose **Actions → New action**. Load [chat.yaml](../examples/python/chat.yaml), then **Attach Python script** and select [chat.py](../examples/python/chat.py). You can edit the two fields separately. Saving creates a draft. Approve Python in a private terminal. Standard inline scripts also open in separate fields when Keyper can safely split them. Other YAML remains editable as written.
+
 Use a UTF-8 `.py` file and a block-style YAML mapping with `type: python` and no `script` field. Keep secrets out of both files. The combined action must fit in 256 KiB. Import saves the code in the action. The original path is never opened at run time. Review the copy with `keyper action show NAME` in a private terminal. Review the destination, method, inputs, response fields and Python code before approving. The approval covers the action source, SDK and selected interpreter. Re-importing revokes approval even if the name stays the same.
 
 From the repository root, choose an example below. Each uses a Managed credential with one field named `token`. Skip `keyper add` if it already exists. Enter values only at the hidden prompts.

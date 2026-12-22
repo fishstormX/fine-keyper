@@ -128,7 +128,9 @@ Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` a
 
 ## OS users, agent roles and per-use approvals
 
-Tell Codex “Use Fine Keyper as `codex`.” The owner assigns roles to OS users in an [access file](examples/access.yaml). Set `allow`, `ask` or `deny` independently for adding actions, using keys, deleting credentials and other operations. The role name is public. Its permissions cannot exceed the OS account's grants.
+Tell Codex “Use Fine Keyper as `codex`.” In `keyper ui`, open **Settings → Access & approvals**. Select the agent’s OS account, add a role such as `codex` and assign it to that account. Choose **Deny**, **Ask for approval** or **No extra approval** for each operation. The preview shows the stricter of the two settings. Turn on **Require a role** to block calls without a role. Anyone on the account can select any role assigned to it.
+
+Review the changes and enter the vault password to save. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip the first command below if you used the dashboard.
 
 ```sh
 keyper access apply examples/access.yaml
@@ -139,6 +141,8 @@ keyper --role codex run github.example --wait --timeout 300
 The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Check whether the request covers one run or future calls. Open **Details** for inputs, fingerprint, ticket ID and source. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
+
+Keep the action definition in YAML and the code in a separate `.py` file. In **Actions → New action**, load the YAML with `type: python` and no `script` field. Choose **Attach Python script** to load or paste the code. The CLI accepts the same pair with `--script`. Both editors save the complete source for review.
 
 **Default Python actions** use `client.request` to fill an approved HTTPS template. Python can build nested objects and arrays such as chat `messages`. Keyper supplies the credential and filters the response before the script sees it. No pip install is needed.
 

@@ -82,6 +82,8 @@ keyper run local.sign --input build=17 --json
 
 ### 导入独立脚本
 
+在 `keyper ui` 打开「操作 → 新建操作」，先导入 [chat.yaml](../examples/python/chat.yaml)，再点「添加 Python 脚本」选择 [chat.py](../examples/python/chat.py)。两个输入框可以独立编辑。保存后是草稿，仍需在私人终端审核 Python。打开已有内联脚本时，能安全拆分的配置会自动分栏，其他 YAML 保留原文。
+
 用 UTF-8 保存 `.py` 文件。在 YAML 中以分行缩进格式编写请求模板，指定 `type: python`，省略 `script` 字段。两个文件都不能包含密钥明文。合并后的操作最多 256 KiB。导入会复制脚本内容，运行时无需访问原文件。可以在私人终端用 `keyper action show 名称` 查看已保存的版本。请检查目标地址、方法、输入、输出字段和完整脚本。批准时会校验操作源码、内置 SDK 和选中的 Python 解释器。重新导入同名操作会撤销原批准。
 
 在仓库根目录选择下面任一示例。每个示例使用一组自动凭据，字段名均为 `token`。已有对应凭据时可跳过 `keyper add`。只在隐藏输入提示中录入密钥。

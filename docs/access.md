@@ -6,7 +6,20 @@
 
 A role is a public label. For example, tell Codex “Use Fine Keyper as `codex` for this task.” The owner assigns the role to an OS account ahead of time. A caller cannot choose an unassigned role. Anyone using that account can select **any** of its assigned roles. Use separate OS accounts to separate mutually untrusted clients.
 
-In a private terminal, inspect the [example](../examples/access.yaml) before applying it. Applying replaces the whole configuration, cancels outstanding tickets and revokes policy-derived grants. It also turns outstanding proposals into ordinary drafts. Existing manual approvals remain subject to the new use permissions. Update all binaries and restart running services first. Older versions cannot open an access-controlled catalog.
+## Configure permissions in the dashboard
+
+Update the binaries and restart running services before enabling access settings. Older versions cannot open an access-controlled catalog. The dashboard and CLI share one configuration.
+
+1. Sign in as the owner with `keyper ui` and open **Settings → Access & approvals**. Pick `self` for the account running the dashboard or use **+** under **System users** to add an existing OS account such as `root`. This does not create a login or open a [cross-account connection](#delegate-to-another-os-account).
+2. Set each operation independently. For example, choose **Ask for approval** for adding actions and using a key, and **Deny** for deleting keys. New accounts and roles start with every operation denied.
+3. Under **Roles**, use **+** to add `codex`, select the assigned account and set the role permissions. Check the effective result on each row. Select **Require a role** on the account if callers must supply a role. Reserve **Reviewer** for an independent human account.
+4. Choose **Review changes**. Verify the resolved account IDs, changes and outstanding tickets. Enter the vault password to apply. Only the signed-in owner can do this. If another owner session changed the configuration, reload and review again.
+
+Applying changes or using **Restore defaults** replaces the whole configuration, cancels outstanding tickets, turns outstanding proposals into drafts and revokes policy approvals. Manual approvals remain subject to the new use permissions. Restoring defaults removes all assignments.
+
+## Configure permissions from the CLI
+
+Inspect the [example](../examples/access.yaml) before applying it in a private terminal. If you used the dashboard, skip `access apply` to keep your settings.
 
 ```sh
 keyper access apply examples/access.yaml
