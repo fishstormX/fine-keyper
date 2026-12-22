@@ -53,7 +53,9 @@ func options(args []string) (clientOptions, []string, error) {
 				}
 				o.wait = time.Duration(n) * time.Second
 			}
-		case "--terminal", "--json":
+		case "--json":
+			continue // Output formatting is handled by main.
+		case "--terminal":
 			o.terminal = true
 		case "--owner":
 			o.owner = true

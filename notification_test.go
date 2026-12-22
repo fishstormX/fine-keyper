@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	testflag "flag"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -207,11 +209,11 @@ func TestSecureInputRouting(t *testing.T) {
 	if _, err := v.input("test", false); !errors.Is(err, cancelled) {
 		t.Fatal("empty accepted")
 	}
-	for _, flag := range []string{"--json", "--terminal"} {
-		o, _, err := options([]string{"init", flag})
+	for _, flags := range [][]string{nil, {"--json"}, {"--terminal"}, {"--terminal", "--json"}, {"--json", "--terminal"}} {
+		o, args, err := options(append([]string{"init"}, flags...))
 		must(t, err)
-		if !o.terminal {
-			t.Fatal("batch requested GUI")
+		if o.terminal != slices.Contains(flags, "--terminal") || !slices.Equal(args, []string{"init"}) {
+			t.Fatalf("incorrect input routing for %v", flags)
 		}
 	}
 	t.Setenv("SSH_CONNECTION", "session")
@@ -221,6 +223,14 @@ func TestSecureInputRouting(t *testing.T) {
 }
 
 func TestSourceVerificationRPC(t *testing.T) {
+	// Exercise the real output formatter and flag handling with a simulated
+	// owner desktop in the parent process.
+	if os.Getenv("KEYPER_TEST_JSON_CLI") == "1" {
+		os.Args = append([]string{os.Args[0]}, testflag.Args()...)
+		main()
+		os.Exit(0)
+	}
+
 	for _, transport := range []string{"http", "peer"} {
 		t.Run(transport, func(t *testing.T) {
 			v, k := setup(t)
@@ -261,6 +271,39 @@ func TestSourceVerificationRPC(t *testing.T) {
 				must(t, err)
 				defer l.Close()
 				go h.peers(l)
+			}
+			t.Setenv("KEYPER_HOME", v.dir)
+			for _, name := range []string{"SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "SSH_ORIGINAL_COMMAND"} {
+				t.Setenv(name, "")
+			}
+			file := filepath.Join(v.dir, "request.yaml")
+			for _, tc := range []struct {
+				name, status string
+				flags        []string
+			}{
+				{"desktop", "approved", []string{"--json"}},
+				{"terminal", "pending", []string{"--json", "--terminal"}},
+				{"ssh", "pending", []string{"--json"}},
+			} {
+				if tc.name == "ssh" {
+					t.Setenv("SSH_CONNECTION", "session")
+				}
+				must(t, os.WriteFile(file, []byte(demoSource(tc.name, "https://example.invalid")), 0600))
+				args := []string{"-test.run=^TestSourceVerificationRPC$", "--", "action", "request", file}
+				if c.remote {
+					args = append(args, "--socket", c.socket)
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				child := exec.CommandContext(ctx, os.Args[0], append(args, tc.flags...)...)
+				child.Env = append(os.Environ(), "KEYPER_TEST_JSON_CLI=1")
+				result, err := child.Output()
+				cancel()
+				must(t, err)
+				var d Decision
+				must(t, json.Unmarshal(result, &d))
+				if d.Status != tc.status || d.Ticket == "" {
+					t.Fatalf("%s: expected %s with ticket, got %s", tc.name, tc.status, d.Status)
+				}
 			}
 			c.dialog = fakeDialog("reject")
 			for _, choice := range []string{"approve", "later", "reject", "changed"} {

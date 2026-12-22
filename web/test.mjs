@@ -151,7 +151,9 @@ try {
     true,
   );
   writeFileSync(file, source.replace("demo.yaml", "agent.request"));
-  const proposal = JSON.parse(cli("action", "request", file, "--json"));
+  const proposal = JSON.parse(
+    cli("action", "request", file, "--json", "--terminal"),
+  );
   assert.equal(proposal.status, "pending");
   await click("Refresh");
   await click("Review");

@@ -55,7 +55,7 @@ When there is no dialog, the command returns the pending ticket immediately unle
 
 On macOS and Windows, `keyper init` opens one secure window with two password fields. Management commands use a separate masked window for each required secret. Enter submits. Esc or Cancel aborts the command. Linux uses hidden terminal input and supports HTTPS approval with Zenity.
 
-Use `--terminal` to skip windows. SSH, `--json`, headless sessions, Windows services and Server Core also skip them. If native input is unavailable, Keyper requires a hidden interactive terminal prompt and refuses piped passwords. A service started with `--terminal` stays in terminal mode. Redirecting output alone leaves the desktop choice unchanged. Use `--json` for unattended structured output.
+Use `--terminal` to skip windows. SSH, headless sessions, Windows services and Server Core also skip them. If native input is unavailable, Keyper requires a hidden interactive terminal prompt and refuses piped passwords. A service started with `--terminal` stays in terminal mode. `--json` only changes output formatting. Secure input and approval dialogs work the same way even when stdout is redirected. Use `--json --terminal` to receive structured output without windows. Commands that require a password still need an interactive terminal in this mode.
 
 ```sh
 keyper --role codex approvals status ID --json

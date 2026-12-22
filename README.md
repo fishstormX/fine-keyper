@@ -74,7 +74,7 @@ keyper init
 keyper ui
 ```
 
-On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux, SSH, headless sessions and `--json` use the terminal for password entry.
+On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux, SSH and headless sessions use the terminal for password entry.
 
 Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Open the printed `http://127.0.0.1:…` address and sign in. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
 
@@ -134,7 +134,7 @@ keyper --role codex permissions key.use --json
 keyper --role codex run github.example --wait --timeout 300
 ```
 
-The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Choose **Later** to keep the ticket pending. Use `--json` for batch calls without windows. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
+The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
 

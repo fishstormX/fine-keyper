@@ -45,27 +45,20 @@ Owner: --owner requires the vault password for local management. Use approvals l
 Select an assigned public role with --role NAME. Use --socket PATH for an OS-authenticated service.
 Use --wait [--timeout SECONDS] for proposals, managed writes and runs. Resume a run with --ticket ID.
 Eligible HTTPS requests prompt immediately on the owner desktop. No watcher required.
-macOS/Windows use native secure input. --terminal, --json, SSH and headless sessions
-skip dialogs. --json keeps stdout structured. Code approval needs a terminal and exact name.
+macOS/Windows use native secure input. --terminal, SSH and headless sessions skip dialogs.
+--json only formats output. Use --json --terminal for JSON without native dialogs.
+Code approval needs a terminal and exact name.
 approvals watch follows changes in a terminal. watch --popup reviews pending HTTPS tickets once.
 Import --approve validates and confirms once. Action test validates without sending. Run executes only approved actions.`
 
 func main() {
 	args := os.Args[1:]
-	jsonMode := false
-	var words []string
-	for _, x := range args {
-		if x == "--json" {
-			jsonMode = true
-			words = append(words, "--terminal")
-		} else if x == "--help" || x == "-h" {
-			fmt.Println(usage)
-			return
-		} else {
-			words = append(words, x)
-		}
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		fmt.Println(usage)
+		return
 	}
-	data, err := cli(words)
+	jsonMode := slices.Contains(args, "--json")
+	data, err := cli(args)
 	if err != nil {
 		if jsonMode {
 			json.NewEncoder(os.Stderr).Encode(map[string]string{"error": err.Error()})

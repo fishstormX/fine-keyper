@@ -17,7 +17,7 @@ Fine Keyper targets accidental disclosure to agents, transcripts and ordinary pr
 ## Native dialogs
 
 - On a trusted owner desktop, only saved tickets for built-in HTTPS proposals and single runs can be approved in a dialog. Review data is passed as data on stdin to a fixed helper. A positive human decision uses the same snapshot checks as terminal review and counts as manual approval. A closed or expired dialog cannot grant access. The dialog never requests a password.
-- Secure input is separate. macOS and Windows mask CLI password fields. Only the helper's private output pipe carries them back to Keyper. Cancel aborts input. Use `--terminal` for interactive terminal entry. SSH, `--json` and unavailable desktops skip native dialogs. The CLI never accepts a password from a file, argument, environment variable or piped stdin.
+- Secure input is separate. macOS and Windows mask CLI password fields. Only the helper's private output pipe carries them back to Keyper. Cancel aborts input. Use `--terminal` for interactive terminal entry. SSH and unavailable desktops skip native dialogs. `--json` only controls output formatting and leaves secure input and approval dialogs enabled where available. The CLI never accepts a password from a file, argument, environment variable or piped stdin.
 - Treat the desktop, OS session and helper installation as trusted. Check the requesting action, public inputs and destination before accepting. Do not allow untrusted clients to automate the owner desktop.
 
 ## Delegation

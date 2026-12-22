@@ -55,7 +55,7 @@ keyper --role codex run github.example --wait --timeout 300
 
 macOS 和 Windows 上，`keyper init` 在同一个安全窗口输入并确认主口令。管理命令需要口令或录入凭据时，单独打开隐藏输入窗口。回车提交，Esc 或取消会终止本次输入。Linux 使用终端隐藏输入，安装 Zenity 后支持 HTTPS 审批弹窗。
 
-使用 `--terminal` 强制走终端。SSH、`--json`、无桌面会话、Windows 服务和 Server Core 也跳过弹窗。原生输入不可用时自动回退到交互终端隐藏输入，不能通过管道传口令。以 `--terminal` 启动的服务也不会弹窗。仅重定向输出不影响窗口选择，批处理请使用 `--json`。
+使用 `--terminal` 强制走终端。SSH、无桌面会话、Windows 服务和 Server Core 也跳过弹窗。原生输入不可用时自动回退到交互终端隐藏输入，不能通过管道传口令。以 `--terminal` 启动的服务也不会弹窗。`--json` 只控制输出格式。即使重定向标准输出，安全输入和审批弹窗也照常工作。需要 JSON 输出且不弹窗时，使用 `--json --terminal`。此时需要口令的命令仍须在交互终端中执行。
 
 ```sh
 keyper --role codex approvals status ID --json
