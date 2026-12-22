@@ -75,7 +75,22 @@ type Catalog struct {
 }
 
 func (s *State) catalog(system bool) Catalog {
-	c := Catalog{Items: []Credential{}, Groups: s.Groups, Actions: s.Actions, Audit: s.Audit, System: system}
+	c := Catalog{Items: []Credential{}, Groups: s.Groups, Actions: map[string]Binding{}, Audit: s.Audit, System: system}
+	// An SDK upgrade can invalidate an approval. Expose the review button
+	// again without modifying the stored action on a read.
+	for name, b := range s.Actions {
+		if b.Approved != "" {
+			a, err := parse(b.Source)
+			if err != nil {
+				b.Approved = ""
+			} else if a.Type != "command" {
+				if sum, err := fingerprint(a, b.Source); err != nil || sum != b.Approved {
+					b.Approved = ""
+				}
+			}
+		}
+		c.Actions[name] = b
+	}
 	for _, v := range s.Items {
 		c.Items = append(c.Items, v.Credential)
 	}

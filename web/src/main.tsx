@@ -46,6 +46,7 @@ type Form = {
   source?: string;
   digest?: string;
   type?: string;
+  inject?: string[];
 };
 const icon = [KeyRound, Folder, Zap, Boxes, History, BookOpen, Settings2];
 let token = "";
@@ -221,7 +222,10 @@ function App() {
           throw Error(t("Duplicate field", "字段重复"));
       }
       if (op === "action.save") body.source = str("source");
-      if (op === "action.approve") body.digest = f.digest;
+      if (op === "action.approve") {
+        body.digest = f.digest;
+        body.allowPlaintext = data.has("allowPlaintext");
+      }
       if (op === "run") body.values = JSON.parse(str("inputs") || "{}");
       const response = await request(op, body);
       if (op === "get" || op === "run") {
@@ -717,6 +721,18 @@ function App() {
                 </p>
                 <pre>{f.source}</pre>
                 <code>{f.digest}</code>
+                {!!f.inject?.length && (
+                  <label className="warning consent">
+                    <input name="allowPlaintext" type="checkbox" required />
+                    <span>
+                      {t(
+                        "I allow this Python script to read these fields in plaintext and understand it can store or send them to any destination.",
+                        "我允许此 Python 脚本读取下列字段的明文，了解它可以保存这些值或发往任意地址。",
+                      )}
+                      <strong> {f.inject.join(", ")}</strong>
+                    </span>
+                  </label>
+                )}
               </>
             )}
             {f.op === "run" && (

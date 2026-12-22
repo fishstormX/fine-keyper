@@ -1,0 +1,13 @@
+name: model.chat
+credential: model
+type: python
+method: POST
+url: https://example.invalid/v1/chat/completions
+headers:
+  Authorization: "Bearer {{secret.key}}"
+json:
+  model: replace-with-your-model
+  messages: "{{input.messages}}"
+  stream: false
+  temperature: 0.3
+output: [choices]

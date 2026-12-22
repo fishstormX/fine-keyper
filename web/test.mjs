@@ -120,6 +120,32 @@ try {
     JSON.parse(cli("action", "list", "--json"))["github.example"].approved,
     true,
   );
+  if (JSON.parse(cli("doctor", "--json")).python) {
+    await click("New action");
+    await field("name", "local.python");
+    await field("source", [
+      "name: local.python",
+      "type: python",
+      "credential: github",
+      "inject: [token]",
+      "script: |",
+      "  def main(*, secrets):",
+      "      return sorted(secrets)",
+    ].join("\n"));
+    await confirm("Save action draft");
+    await dialog.waitFor({ state: "hidden" });
+    await click("Review");
+    const consent = dialog.getByRole("checkbox");
+    await consent.waitFor();
+    await confirm("Review and approve");
+    const status = () => JSON.parse(cli("action", "list", "--json"))["local.python"];
+    assert.equal(status().approved, false);
+    await consent.check();
+    await confirm("Review and approve");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(status().plaintext, true);
+    assert.deepEqual(JSON.parse(cli("run", "local.python", "--json")), ["token"]);
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await click("中文");
   await click("Theme");

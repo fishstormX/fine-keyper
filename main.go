@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -27,7 +28,7 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper action list | show NAME | export NAME | delete NAME | disable NAME
   keyper action create NAME [--template github] [--credential NAME]
   keyper action import FILE [--script FILE.py]
-  keyper action edit NAME | approve NAME | test NAME
+  keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
   keyper audit list
   keyper skill install|status|uninstall [--all | --agent NAME]
@@ -219,7 +220,7 @@ func cli(a []string) (any, error) {
 				out := map[string]any{}
 				for n, b := range c.Actions {
 					x, _ := parse(b.Source)
-					out[n] = map[string]any{"type": x.Type, "credential": x.Credential, "approved": b.Approved != ""}
+					out[n] = map[string]any{"type": x.Type, "credential": x.Credential, "approved": b.Approved != "", "plaintext": x.Type == "command" || len(x.Inject) > 0}
 				}
 				return out, nil
 			}
@@ -412,12 +413,17 @@ func manageAction(v *Vault, a []string) (any, error) {
 		if !ok || c.Disabled || c.Mode != "managed" {
 			return nil, errors.New("missing enabled managed credential")
 		}
+		for _, field := range x.Inject {
+			if !slices.Contains(c.Fields, field) {
+				return nil, errors.New("injected field missing from credential")
+			}
+		}
 		sum, err := fingerprint(x, b.Source)
 		if err != nil {
 			return nil, err
 		}
 		if op == "test" {
-			return map[string]any{"valid": true, "approved": sum == b.Approved, "digest": sum}, nil
+			return map[string]any{"valid": true, "approved": sum == b.Approved, "digest": sum, "inject": x.Inject}, nil
 		}
 		fmt.Fprintf(os.Stderr, "Review action %s (%s) • %s\n%s\n", n, x.Type, sum, b.Source)
 		if x.Type == "command" {
@@ -425,6 +431,13 @@ func manageAction(v *Vault, a []string) (any, error) {
 		}
 		if x.Type == "python" {
 			fmt.Fprintln(os.Stderr, "Python executes as your OS account. Review the full script.")
+			if len(x.Inject) > 0 {
+				fmt.Fprintf(os.Stderr, "TRUSTED PYTHON: receives plaintext fields [%s] and can send or store them without URL restrictions.\n", strings.Join(x.Inject, ", "))
+				if !has(a[2:], "--allow-plaintext") {
+					return nil, errors.New("review the script, then approve with --allow-plaintext to grant access")
+				}
+				j.AllowPlaintext = true
+			}
 		}
 		fmt.Fprint(os.Stderr, "Type the action name to approve: ")
 		var answer string

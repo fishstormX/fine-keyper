@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -93,6 +94,24 @@ func pythonPath() string {
 	return ""
 }
 func python(ctx context.Context, a Action, fields, inputs map[string]string) (any, error) {
+	if inputs == nil {
+		inputs = map[string]string{}
+	}
+	job := map[string]any{"source": a.Script, "inputs": inputs}
+	if len(a.Inject) > 0 {
+		if _, exists := inputs["secrets"]; exists {
+			return nil, errors.New("secrets is reserved for trusted Python actions")
+		}
+		selected := make(map[string]string, len(a.Inject))
+		for _, name := range a.Inject {
+			value, ok := fields[name]
+			if !ok {
+				return nil, errInput
+			}
+			selected[name] = value
+		}
+		job["secrets"] = selected
+	}
 	path := pythonPath()
 	if path == "" {
 		return nil, errors.New("install Python 3 for script actions")
@@ -132,20 +151,19 @@ func python(ctx context.Context, a Action, fields, inputs map[string]string) (an
 		}
 	}()
 	enc := json.NewEncoder(in)
-	if inputs == nil {
-		inputs = map[string]string{}
-	}
-	if enc.Encode(map[string]any{"source": a.Script, "inputs": inputs}) != nil {
+	if enc.Encode(job) != nil {
 		return nil, errProgram
 	}
 	scanner := bufio.NewScanner(out)
 	scanner.Buffer(nil, maxOutput)
 	for n := 0; n <= 20 && scanner.Scan(); n++ {
 		var msg struct {
-			Request map[string]string `json:"request"`
-			Result  json.RawMessage   `json:"result"`
+			Request map[string]any  `json:"request"`
+			Result  json.RawMessage `json:"result"`
 		}
-		if json.Unmarshal(scanner.Bytes(), &msg) != nil {
+		decoder := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
+		decoder.UseNumber()
+		if decoder.Decode(&msg) != nil || decoder.Decode(new(any)) != io.EOF {
 			return nil, errProgram
 		}
 		if msg.Result != nil {
@@ -160,10 +178,22 @@ func python(ctx context.Context, a Action, fields, inputs map[string]string) (an
 			}
 			return result, nil
 		}
-		if msg.Request == nil || n == 20 {
+		if msg.Request == nil || n == 20 || len(a.Inject) > 0 {
 			return nil, errProgram
 		}
-		data, err := call(ctx, a, fields, msg.Request)
+		// Only exact JSON placeholders can receive structured values.
+		r := render{fields: fields, typed: msg.Request, inputs: map[string]string{}}
+		for k, value := range msg.Request {
+			switch v := value.(type) {
+			case string:
+				r.inputs[k] = v
+			case json.Number:
+				r.inputs[k] = v.String()
+			case bool:
+				r.inputs[k] = strconv.FormatBool(v)
+			}
+		}
+		data, err := r.call(ctx, a)
 		if err != nil {
 			return nil, err
 		}

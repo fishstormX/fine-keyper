@@ -178,12 +178,12 @@ func TestRequestBoundaries(t *testing.T) {
 		a, err := parse(src)
 		must(t, err)
 		save := func() error {
-			return v.change(k[:32], func(s *State) error { return s.action("save", a.Name, src, "") })
+			return v.change(k[:32], func(s *State) error { return s.action("save", a.Name, src, "", false) })
 		}
 		approve := func() error {
 			fp, err := fingerprint(a, src)
 			must(t, err)
-			return v.change(k[:32], func(s *State) error { return s.action("approve", a.Name, "", fp) })
+			return v.change(k[:32], func(s *State) error { return s.action("approve", a.Name, "", fp, false) })
 		}
 		must(t, save())
 		if _, err = v.run(k[:32], a.Name, nil); err == nil {

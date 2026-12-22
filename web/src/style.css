@@ -398,6 +398,17 @@ textarea {
   padding: 10px;
   border-radius: 8px;
 }
+.consent {
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.consent input {
+  margin: 2px 0;
+  height: 16px;
+  accent-color: var(--accent);
+}
 @media (max-width: 740px) {
   .app {
     display: block;

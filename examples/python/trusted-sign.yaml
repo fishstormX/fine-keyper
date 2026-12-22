@@ -1,0 +1,4 @@
+name: local.sign
+credential: signing
+type: python
+inject: [key]

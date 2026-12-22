@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,11 +35,12 @@ type Action struct {
 	Headers    map[string]string
 	Query      map[string]string
 	Form       map[string]string
-	JSON       map[string]string
+	JSON       any
 	Basic      []string
 	Sign       *Signature
 	Output     []string
 	Script     string
+	Inject     []string
 	Program    string
 	Args       []string
 	Env        map[string]string
@@ -68,6 +70,24 @@ func parse(source string) (Action, error) {
 	d.KnownFields(true)
 	if d.Decode(&a) != nil || d.Decode(new(any)) != io.EOF || !validName.MatchString(a.Name) || !validName.MatchString(a.Credential) {
 		return a, errAction
+	}
+	if a.Inject != nil {
+		// A plaintext script owns its I/O. Reject policy fields that could
+		// misleadingly suggest Keyper enforces its destination or output.
+		if a.Type != "python" || len(a.Inject) == 0 || strings.TrimSpace(a.Script) == "" ||
+			a.URL != "" || a.Method != "" || a.Headers != nil || a.Query != nil ||
+			a.Form != nil || a.JSON != nil || a.Basic != nil || a.Sign != nil ||
+			a.Output != nil || a.Program != "" || a.Args != nil || a.Env != nil || a.Stdin != "" {
+			return a, errors.New("inject requires a standalone Python action without HTTP or command fields")
+		}
+		seen := map[string]bool{}
+		for _, field := range a.Inject {
+			if !fieldName.MatchString(field) || seen[field] {
+				return a, errors.New("inject must list distinct credential field names")
+			}
+			seen[field] = true
+		}
+		return a, nil
 	}
 	if a.Type == "command" {
 		if !filepath.IsAbs(a.Program) || len(a.Env) == 0 && a.Stdin == "" || a.Script != "" {
@@ -100,8 +120,13 @@ func parse(source string) (Action, error) {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || strings.Contains(a.URL, "{{secret.") || strings.Contains(u.Host, "{") {
 		return a, errors.New("use a fixed HTTPS origin and a separate query map")
 	}
-	if len(a.Basic) != 0 && len(a.Basic) != 2 || len(a.Form) > 0 && len(a.JSON) > 0 {
+	if len(a.Basic) != 0 && len(a.Basic) != 2 || len(a.Form) > 0 && a.JSON != nil {
 		return a, errAction
+	}
+	if a.JSON != nil {
+		if _, err := json.Marshal(a.JSON); err != nil {
+			return a, errors.New("invalid JSON template: use string keys and JSON values")
+		}
 	}
 	for k := range a.Headers {
 		if !headerName.MatchString(k) {
@@ -122,6 +147,20 @@ func parse(source string) (Action, error) {
 func fingerprint(a Action, source string) (string, error) {
 	h := sha256.New()
 	io.WriteString(h, source)
+	// Older versions coerced non-string JSON literals to strings. Review
+	// those templates again before sending a differently typed body.
+	if a.Type == "http" && a.JSON != nil {
+		m, flat := a.JSON.(map[string]any)
+		for _, v := range m {
+			if _, ok := v.(string); !ok {
+				flat = false
+				break
+			}
+		}
+		if !flat || len(m) == 0 {
+			io.WriteString(h, "\x00typed-json-v1")
+		}
+	}
 	if a.Type == "command" || a.Type == "python" {
 		executable := a.Program
 		if a.Type == "python" {
@@ -147,7 +186,7 @@ func fingerprint(a Action, source string) (string, error) {
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
-func (s *State) action(op, name, source, digest string) error {
+func (s *State) action(op, name, source, digest string, allowPlaintext bool) error {
 	b, ok := s.Actions[name]
 	switch op {
 	case "save":
@@ -170,6 +209,14 @@ func (s *State) action(op, name, source, digest string) error {
 		c, ok := s.Items[a.Credential]
 		if !ok || c.Mode != "managed" || c.Disabled {
 			return errors.New("bind an enabled managed credential first")
+		}
+		if len(a.Inject) > 0 && !allowPlaintext {
+			return errors.New("explicit approval required for plaintext Python access")
+		}
+		for _, field := range a.Inject {
+			if !slices.Contains(c.Fields, field) {
+				return errors.New("injected field missing from credential")
+			}
 		}
 		sum, err := fingerprint(a, b.Source)
 		if err != nil {
@@ -200,8 +247,37 @@ func (s *State) action(op, name, source, digest string) error {
 
 type render struct {
 	fields, inputs map[string]string
+	typed          map[string]any
 	signature      string
 	err            error
+}
+
+// Walk the approved template only. Values supplied by Python are data,
+// even when a string inside them looks like another template reference.
+func (r *render) jsonValue(value any) any {
+	switch v := value.(type) {
+	case string:
+		if m := token.FindStringSubmatch(v); m != nil && m[0] == v && m[1] == "input" {
+			if supplied, ok := r.typed[m[2]]; ok {
+				return supplied
+			}
+		}
+		return r.expand(v, false)
+	case []any:
+		result := make([]any, len(v))
+		for i, item := range v {
+			result[i] = r.jsonValue(item)
+		}
+		return result
+	case map[string]any:
+		result := make(map[string]any, len(v))
+		for k, item := range v {
+			result[k] = r.jsonValue(item)
+		}
+		return result
+	default:
+		return v
+	}
 }
 
 func (r *render) expand(template string, path bool) string {
@@ -278,12 +354,11 @@ func (r *render) request(ctx context.Context, a Action) (*http.Request, error) {
 		body = strings.NewReader(vals(a.Form).Encode())
 		ct = "application/x-www-form-urlencoded"
 	}
-	if len(a.JSON) > 0 {
-		j := map[string]string{}
-		for k, v := range a.JSON {
-			j[k] = r.expand(v, false)
+	if a.JSON != nil {
+		b, err := json.Marshal(r.jsonValue(a.JSON))
+		if err != nil || len(b) > maxOutput {
+			return nil, errInput
 		}
-		b, _ := json.Marshal(j)
 		body = bytes.NewReader(b)
 		ct = "application/json"
 	}
@@ -327,6 +402,10 @@ func guarded(data []byte, fields map[string]string) error {
 }
 func call(ctx context.Context, a Action, fields, inputs map[string]string) (any, error) {
 	r := render{fields: fields, inputs: inputs}
+	return r.call(ctx, a)
+}
+
+func (r *render) call(ctx context.Context, a Action) (any, error) {
 	req, err := r.request(ctx, a)
 	if err != nil {
 		return nil, err
@@ -376,7 +455,7 @@ func call(ctx context.Context, a Action, fields, inputs map[string]string) (any,
 		}
 	}
 	safe, _ := json.Marshal(out)
-	if err := guarded(safe, fields); err != nil {
+	if err := guarded(safe, r.fields); err != nil {
 		return nil, err
 	}
 	if len(a.Basic) == 2 && bytes.Contains(safe, []byte(strings.TrimPrefix(req.Header.Get("Authorization"), "Basic "))) {

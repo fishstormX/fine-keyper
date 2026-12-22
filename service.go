@@ -26,13 +26,14 @@ import (
 var files embed.FS
 
 type Job struct {
-	Op       string            `json:"op"`
-	Name     string            `json:"name"`
-	Item     Credential        `json:"item"`
-	Values   map[string]string `json:"values"`
-	Source   string            `json:"source"`
-	Digest   string            `json:"digest"`
-	Password string            `json:"password,omitempty"`
+	Op             string            `json:"op"`
+	Name           string            `json:"name"`
+	Item           Credential        `json:"item"`
+	Values         map[string]string `json:"values"`
+	Source         string            `json:"source"`
+	Digest         string            `json:"digest"`
+	Password       string            `json:"password,omitempty"`
+	AllowPlaintext bool              `json:"allowPlaintext,omitempty"`
 }
 
 func (v *Vault) admin(j Job, keys []byte) (any, error) {
@@ -64,7 +65,7 @@ func (v *Vault) admin(j Job, keys []byte) (any, error) {
 				s.Items[j.Name] = e
 			}
 		case "action.save", "action.approve", "action.disable", "action.delete":
-			return s.action(strings.TrimPrefix(j.Op, "action."), j.Name, j.Source, j.Digest)
+			return s.action(strings.TrimPrefix(j.Op, "action."), j.Name, j.Source, j.Digest, j.AllowPlaintext)
 		default:
 			return errors.New("unsupported operation")
 		}
@@ -103,7 +104,7 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 			return nil, err
 		}
 		hash, err := fingerprint(a, b.Source)
-		return map[string]string{"source": b.Source, "digest": hash, "type": a.Type}, err
+		return map[string]any{"source": b.Source, "digest": hash, "type": a.Type, "inject": a.Inject}, err
 	}
 	return nil, errors.New("unsupported operation")
 }
