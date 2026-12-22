@@ -1,0 +1,13 @@
+name: gitlab.review
+credential: gitlab
+type: python
+method: GET
+url: https://gitlab.com/api/v4/projects/{{input.project}}/merge_requests
+headers:
+  PRIVATE-TOKEN: "{{secret.token}}"
+query:
+  state: opened
+  order_by: updated_at
+  sort: desc
+  per_page: "100"
+output: [iid, draft]

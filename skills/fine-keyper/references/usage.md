@@ -7,4 +7,6 @@
 - HTTP 401/403: explain that the owner should verify the credential scope. Do not try other credentials automatically.
 - Output withheld: report that the response was blocked. Do not seek raw logs or work around filtering.
 
-Example: for an approved GitLab template, run `keyper run gitlab.example --input project=123 --json`. Inputs are ordinary strings and visible in shell history. For a custom Python action, check the main function's public arguments in the source. Scripts can ask the parent to render the same approved request up to 20 times.
+For an approved GitLab template, run `keyper run gitlab.example --input project=123 --json`. Inputs are ordinary strings and visible in shell history. For Python actions, inspect the approved `main` function's public arguments with `keyper action show NAME --json`. Scripts can ask the parent to render the same approved request up to 20 times.
+
+Owners can import a separate Python file with `keyper action import FILE.yaml --script FILE.py`. The approved copy lives in the vault. Never execute a working copy directly or re-import it on behalf of an agent. Ask the owner to review and approve any update locally.

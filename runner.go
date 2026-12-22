@@ -132,6 +132,9 @@ func python(ctx context.Context, a Action, fields, inputs map[string]string) (an
 		}
 	}()
 	enc := json.NewEncoder(in)
+	if inputs == nil {
+		inputs = map[string]string{}
+	}
 	if enc.Encode(map[string]any{"source": a.Script, "inputs": inputs}) != nil {
 		return nil, errProgram
 	}

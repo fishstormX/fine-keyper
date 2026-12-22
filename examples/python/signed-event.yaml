@@ -1,0 +1,15 @@
+name: hooks.notify
+credential: hooks
+type: python
+method: POST
+url: https://example.invalid/events
+sign:
+  algorithm: sha256
+  key: token
+  message: "{{input.message}}"
+  encoding: hex
+headers:
+  X-Signature: "{{signature}}"
+json:
+  message: "{{input.message}}"
+output: [accepted]

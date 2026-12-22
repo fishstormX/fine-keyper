@@ -1,0 +1,16 @@
+name: github.repos
+credential: github
+type: python
+method: GET
+url: https://api.github.com/user/repos
+headers:
+  Authorization: "Bearer {{secret.token}}"
+  User-Agent: Fine-Keyper
+query:
+  visibility: public
+  affiliation: owner
+  sort: pushed
+  direction: desc
+  per_page: "30"
+  page: "{{input.page}}"
+output: [full_name, archived]

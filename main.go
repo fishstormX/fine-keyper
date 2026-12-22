@@ -26,7 +26,8 @@ const usage = `Fine Keyper • local credentials and approved actions
   keyper provider list | provider show NAME
   keyper action list | show NAME | export NAME | delete NAME | disable NAME
   keyper action create NAME [--template github] [--credential NAME]
-  keyper action import FILE | edit NAME | approve NAME | test NAME
+  keyper action import FILE [--script FILE.py]
+  keyper action edit NAME | approve NAME | test NAME
   keyper run NAME [--input field=value ...]
   keyper audit list
   keyper skill install|status|uninstall [--all | --agent NAME]
@@ -285,8 +286,46 @@ func readAction(file string) (string, error) {
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, 256<<10+1))
+	if len(b) > 256<<10 {
+		return "", errors.New("action file exceeds 256 KiB")
+	}
 	return string(b), err
 }
+
+// Import Python as a literal in the reviewed action. No live file reference
+// survives import, so execution and approval always use the same snapshot.
+func importAction(args []string) (Job, error) {
+	if len(args) != 1 && (len(args) != 3 || args[1] != "--script" || args[2] == "") {
+		return Job{}, errors.New("usage: keyper action import FILE [--script FILE.py]")
+	}
+	source, err := readAction(args[0])
+	if err != nil {
+		return Job{}, err
+	}
+	var script string
+	if len(args) == 3 {
+		script, err = readAction(args[2])
+		if err != nil {
+			return Job{}, err
+		}
+		script = strings.ReplaceAll(strings.TrimPrefix(script, "\ufeff"), "\r\n", "\n")
+		if strings.TrimSpace(script) == "" {
+			return Job{}, errors.New("empty Python script")
+		}
+		script = strings.TrimRight(script, "\n") + "\n"
+		indented := strings.ReplaceAll(strings.TrimSuffix(script, "\n"), "\n", "\n  ")
+		source += "\nscript: |2\n  " + indented + "\n"
+	}
+	x, err := parse(source)
+	if err != nil {
+		return Job{}, err
+	}
+	if script != "" && (x.Type != "python" || x.Script != script) {
+		return Job{}, errors.New("--script requires a Python template without an inline script")
+	}
+	return Job{Op: "action.save", Name: x.Name, Source: source}, nil
+}
+
 func manageAction(v *Vault, a []string) (any, error) {
 	op, n := arg(a, 0), arg(a, 1)
 	p, err := secret("Vault password")
@@ -305,16 +344,10 @@ func manageAction(v *Vault, a []string) (any, error) {
 	j := Job{Op: "action." + op, Name: n}
 	switch op {
 	case "import":
-		j.Source, err = readAction(n)
+		j, err = importAction(a[1:])
 		if err != nil {
 			return nil, err
 		}
-		x, err := parse(j.Source)
-		if err != nil {
-			return nil, err
-		}
-		j.Name = x.Name
-		j.Op = "action.save"
 	case "create", "edit":
 		if !validName.MatchString(n) {
 			return nil, invalid
