@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+<title>Fine Keyper · Pip</title>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2=".7" y2="1">
+<stop offset="0" stop-color="#fff2b9"/>
+<stop offset="0.5" stop-color="#ffdc74"/>
+<stop offset="1" stop-color="#ffb942"/>
+</linearGradient>
+
+</defs>
+<rect x="1" y="1" width="126" height="126" rx="30" fill="url(#bg)"/>
+<rect x="1.75" y="1.75" width="124.5" height="124.5" rx="29.25" stroke="white" opacity=".15" stroke-width="1.5" fill="none"/>
+<path fill="#242043" d="M25 48 22 24q0-5 5-3l20 11q17-5 34 0l20-11q5-2 5 3l-3 24q6 11 6 26c0 23-15 35-45 35S19 97 19 74q0-15 6-26"/>
+<path fill="#514578" d="M27 70q-3 23 20 30-11-10-9-22zm74 0q3 23-20 30 11-10 9-22z"/>
+<path fill="#fff8e3" d="M64 48C44 26 22 48 32 66c7 12 21 13 32 19 11-6 25-7 32-19 10-18-12-40-32-18"/>
+<g fill="#25203f"><ellipse cx="47" cy="58" rx="7" ry="9"/><ellipse cx="81" cy="58" rx="7" ry="9"/></g>
+<g fill="#fff"><circle cx="49" cy="55" r="2.4"/><circle cx="83" cy="55" r="2.4"/></g>
+<path fill="#ff9452" d="M58 65q6-5 12 0l-6 8z"/>
+<path fill="#ffcd52" fill-rule="evenodd" d="M55 85h30v10h-7v-4h-6v4h-7v-4H55a11 11 0 1 1 0-6zm-6 3a4.5 4.5 0 1 0-9 0 4.5 4.5 0 1 0 9 0Z"/>
+<path stroke="#ff9252" stroke-width="5" stroke-linecap="round" d="M50 106v4m7-4v4m14-4v4m7-4v4"/>
+</svg>

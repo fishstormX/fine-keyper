@@ -38,6 +38,45 @@ keyper run work.open-mrs --input project=123 --json
 
 ## Python
 
+### Import a separate script
+
+Use a UTF-8 `.py` file and a block-style YAML mapping with `type: python` and no `script` field. Keep secrets out of both files. The combined action must fit in 256 KiB. Import saves the code in the action. The original path is never opened at run time. Review the copy with `keyper action show NAME` in a private terminal. Review the destination, method, inputs, response fields and Python code before approving. The approval covers the action source, SDK and selected interpreter. Re-importing revokes approval even if the name stays the same.
+
+From the repository root, choose an example below. Each uses a Managed credential with one field named `token`. Skip `keyper add` if it already exists. Enter values only at the hidden prompts.
+
+**GitHub repositories.** Use a token with [repository metadata read access](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user). The [script](../examples/python/github-repos.py) checks up to five pages of 30 repositories, returning at most `limit` names (1–50, default 5).
+
+```sh
+keyper action import examples/python/github-repos.yaml --script examples/python/github-repos.py
+keyper action test github.repos
+keyper action approve github.repos
+keyper run github.repos --input limit=3 --json
+```
+
+**GitLab review queue.** Use a token that can [list project merge requests](https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests). Replace `123` with a numeric project ID. The [script](../examples/python/gitlab-review.py) separates drafts from the 100 most recently updated open merge requests. To restrict callers to one project, replace `{{input.project}}` in the URL with that project's ID before approval.
+
+```sh
+keyper add gitlab --mode managed --fields token
+keyper action import examples/python/gitlab-review.yaml --script examples/python/gitlab-review.py
+keyper action test gitlab.review
+keyper action approve gitlab.review
+keyper run gitlab.review --input project=123 --json
+```
+
+**Signed build notification.** This action sends a POST. First change `https://example.invalid/events` in the [template](../examples/python/signed-event.yaml) to a trusted test endpoint. The [script](../examples/python/signed-event.py) accepts a numeric build ID and `passed` or `failed`. The receiver must parse the JSON body, verify `X-Signature` as the hex HMAC-SHA256 of the decoded `message` string's exact UTF-8 bytes, and return JSON such as `{"accepted":true}`. The signature excludes the outer JSON wrapper. Only use a receiver with this contract.
+
+```sh
+keyper add hooks --mode managed --fields token
+keyper action import examples/python/signed-event.yaml --script examples/python/signed-event.py
+keyper action test hooks.notify
+keyper action approve hooks.notify
+keyper run hooks.notify --input build=17 --input status=passed --json
+```
+
+`action test` checks the binding and fingerprint without executing the script. To exercise all three examples with fictional credentials against a local HTTPS server, run `go test -v -count=1 -run TestPythonExamples .` with Python 3 on PATH.
+
+### Inline scripts and runtime
+
 [Python example](../providers/python.yaml) embeds the script in the action itself. Change its credential to an existing GitHub binding. Use a trusted Python 3 executable on PATH. The runner starts it in isolated mode without site packages, in a temporary directory. Use the standard library and the [bundled helper](../sdk/python/keyper.py).
 
 ```python

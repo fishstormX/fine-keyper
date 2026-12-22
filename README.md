@@ -1,23 +1,35 @@
-# Fine Keyper
+<p align="center">
+  <img src="docs/images/pip.svg" width="172" height="172" alt="Pip, the Fine Keyper owl, guarding a golden key">
+</p>
 
-[![CI](https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml/badge.svg)](https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-5162cc)](LICENSE)
-![Go 1.23.3+](https://img.shields.io/badge/Go-1.23.3%2B-087d98)
-![macOS / Windows / Linux](https://img.shields.io/badge/macOS_·_Windows_·_Linux-252a3a)
-[![Agent Skills](https://img.shields.io/badge/Agent_Skills-fine--keyper-6451ce)](skills/fine-keyper/SKILL.md)
+<h1 align="center">Fine Keyper</h1>
 
-> **Your agents can use your keys, but never see them.**
+<p align="center">
+  <a href="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-5162cc"></a>
+  <img alt="Go 1.23.3+" src="https://img.shields.io/badge/Go-1.23.3%2B-087d98">
+  <img alt="macOS / Windows / Linux" src="https://img.shields.io/badge/macOS_·_Windows_·_Linux-252a3a">
+  <a href="skills/fine-keyper/SKILL.md"><img alt="Agent Skills" src="https://img.shields.io/badge/Agent_Skills-fine--keyper-6451ce"></a>
+</p>
 
-**English** · [简体中文](README.zh-CN.md) · [Action cookbook](docs/actions.md) · [Agent guide](docs/agents.md) · [Security model](SECURITY.md)
+<p align="center"><strong>Give agents access to actions. Keep keys out of chat.</strong></p>
 
-Fine Keyper is a local credential manager for developers, scripts and AI agents. Give a task a name like `github.example`, bind it to a credential and approve the exact request. The caller runs one command and receives the result. The token stays out of the prompt.
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a><br>
+  <a href="docs/actions.md">Action cookbook</a> · <a href="docs/agents.md">Agent guide</a> · <a href="SECURITY.md">Security model</a>
+</p>
+
+Fine Keyper is a local vault for developers, scripts and AI agents. You define and approve an action, such as looking up the current GitHub account. The agent calls it by name and gets just the login and ID.
+
+> [!IMPORTANT]
+> **Keep plaintext credentials out of model conversations.** With Managed actions, Keyper sends the request or signs it locally. Compared with giving an agent a secret in its environment or a configuration file it can decrypt, this removes the need for the agent to read or forward the secret. That reduces exposure through prompts, chat history and model providers.
+>
+> **Protect the host running Keyper.** Someone with sufficient access to the machine may still recover keys from process memory or the OS keyring. Authenticated services and explicitly authorized programs may receive plaintext. Approve only trusted scripts, programs and destinations, and limit the fields they return. See the [security model](SECURITY.md).
 
 ```console
 $ keyper run github.example --json
 {"id":12345,"login":"octocat"}
 ```
-
-The example shows a filtered response. **Managed** credentials have no reveal operation. A trusted external command can receive plaintext by explicit approval. Only approve programs, scripts and services you trust. See the [security boundary](SECURITY.md) before granting access.
 
 ## Features
 
@@ -89,6 +101,27 @@ keyper action list --json
 ```
 
 Start a new agent session. Try *“Use Fine Keyper to check which GitHub account my approved github.example action uses.”* The Skill contains no credentials. See [discovery paths and troubleshooting](docs/agents.md).
+
+## Python extensions
+
+Keep request policy in YAML and write the logic in a regular Python file. Keyper calls `main` with public string inputs. The bundled `client.request` asks Keyper to make the approved HTTPS request. Keyper supplies the credential and filters the response before the script sees it. No pip install is needed.
+
+Try the repository example with Python 3 and the `github` credential from Quick start. From the repository root, run the following commands in a private terminal.
+
+```sh
+keyper action import examples/python/github-repos.yaml --script examples/python/github-repos.py
+keyper action test github.repos
+keyper action approve github.repos
+keyper run github.repos --input limit=5 --json
+```
+
+| Example | What it does | Files |
+| --- | --- | --- |
+| `github.repos` | Pages through recently pushed public repositories and skips archived ones | [Python](examples/python/github-repos.py) · [YAML](examples/python/github-repos.yaml) |
+| `gitlab.review` | Returns merge request IDs and a draft count for a project | [Python](examples/python/gitlab-review.py) · [YAML](examples/python/gitlab-review.yaml) |
+| `hooks.notify` | Posts a build event signed locally with HMAC-SHA256. Replace the placeholder URL before approval | [Python](examples/python/signed-event.py) · [YAML](examples/python/signed-event.yaml) |
+
+Import saves a **snapshot** of the script. Edit the files, re-import and approve again to update it. Python runs with your OS account's permissions. Review the entire script before approving it. See the [Python cookbook](docs/actions.md#python) for inputs, limits and signing details.
 
 ## Everyday commands
 

@@ -20,7 +20,46 @@ keyper run gitlab.example --input project=123 --json
 
 ## Python
 
-将 [GitLab 示例](../providers/gitlab.yaml) 的类型改为 `python`，再添加：
+### 导入独立脚本
+
+用 UTF-8 保存 `.py` 文件。在 YAML 中以分行缩进格式编写请求模板，指定 `type: python`，省略 `script` 字段。两个文件都不能包含密钥明文。合并后的操作最多 256 KiB。导入会复制脚本内容，运行时无需访问原文件。可以在私人终端用 `keyper action show 名称` 查看已保存的版本。请检查目标地址、方法、输入、输出字段和完整脚本。批准时会校验操作源码、内置 SDK 和选中的 Python 解释器。重新导入同名操作会撤销原批准。
+
+在仓库根目录选择下面任一示例。每个示例使用一组自动凭据，字段名均为 `token`。已有对应凭据时可跳过 `keyper add`。只在隐藏输入提示中录入密钥。
+
+**GitHub 公开仓库。** 复用快速开始创建的 `github` 凭据，使用有[仓库元数据读取权限](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)的令牌。[脚本](../examples/python/github-repos.py)每页读取 30 项，最多翻 5 页，跳过已归档仓库。`limit` 可取 1 到 50，默认 5。
+
+```sh
+keyper action import examples/python/github-repos.yaml --script examples/python/github-repos.py
+keyper action test github.repos
+keyper action approve github.repos
+keyper run github.repos --input limit=3 --json
+```
+
+**GitLab 合并请求。** 使用能[读取项目合并请求](https://docs.gitlab.com/api/merge_requests/#list-project-merge-requests)的令牌。把 `123` 换成项目数字 ID。[脚本](../examples/python/gitlab-review.py)统计最近更新的 100 条开放合并请求，返回非草稿编号和草稿数量。若只授权一个项目，请在审批前把 URL 中的 `{{input.project}}` 换成固定项目 ID。
+
+```sh
+keyper add gitlab --mode managed --fields token
+keyper action import examples/python/gitlab-review.yaml --script examples/python/gitlab-review.py
+keyper action test gitlab.review
+keyper action approve gitlab.review
+keyper run gitlab.review --input project=123 --json
+```
+
+**构建通知签名。** 此操作会发送 POST 请求。请先将[模板](../examples/python/signed-event.yaml)里的 `https://example.invalid/events` 改成可信的测试地址。[脚本](../examples/python/signed-event.py)接收数字构建编号以及 `passed` 或 `failed` 状态。接收端需解析 JSON 请求体，对解码后的 `message` 字符串原样取 UTF-8 字节，计算 HMAC-SHA256，核对请求头 `X-Signature` 中的十六进制签名，并返回 `{"accepted":true}` 这样的 JSON。签名范围不含外层 JSON，仅适用于遵循该约定的服务。
+
+```sh
+keyper add hooks --mode managed --fields token
+keyper action import examples/python/signed-event.yaml --script examples/python/signed-event.py
+keyper action test hooks.notify
+keyper action approve hooks.notify
+keyper run hooks.notify --input build=17 --input status=passed --json
+```
+
+`action test` 只检查凭据绑定和指纹，不会执行代码。安装 Python 3 并加入 PATH 后，可运行 `go test -v -count=1 -run TestPythonExamples .`，使用虚构凭据和本地 HTTPS 服务验证这三个示例。
+
+### 内联脚本与运行环境
+
+也可以直接在 YAML 内写脚本，参见[内联模板](../providers/python.yaml)。例如，将 [GitLab 示例](../providers/gitlab.yaml) 的类型改为 `python`，再添加以下内容。
 
 ```yaml
 script: |

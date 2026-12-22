@@ -1,23 +1,35 @@
-# Fine Keyper
+<p align="center">
+  <img src="docs/images/pip.svg" width="172" height="172" alt="Fine Keyper 的猫头鹰 Pip 守护着一把金钥匙">
+</p>
 
-[![CI](https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml/badge.svg)](https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-5162cc)](LICENSE)
-![Go 1.23.3+](https://img.shields.io/badge/Go-1.23.3%2B-087d98)
-![macOS / Windows / Linux](https://img.shields.io/badge/macOS_·_Windows_·_Linux-252a3a)
-[![Agent Skills](https://img.shields.io/badge/Agent_Skills-fine--keyper-6451ce)](skills/fine-keyper/SKILL.md)
+<h1 align="center">Fine Keyper</h1>
 
-> **Your agents can use your keys, but never see them.**
+<p align="center">
+  <a href="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-5162cc"></a>
+  <img alt="Go 1.23.3+" src="https://img.shields.io/badge/Go-1.23.3%2B-087d98">
+  <img alt="macOS / Windows / Linux" src="https://img.shields.io/badge/macOS_·_Windows_·_Linux-252a3a">
+  <a href="skills/fine-keyper/SKILL.md"><img alt="Agent Skills" src="https://img.shields.io/badge/Agent_Skills-fine--keyper-6451ce"></a>
+</p>
 
-[English](README.md) · **简体中文** · [操作示例](docs/actions.zh-CN.md) · [Agent 使用指南](docs/agents.md) · [安全边界](SECURITY.md)
+<p align="center"><strong>让 Agent 用上密钥，让密钥远离对话。</strong></p>
 
-Fine Keyper 是一个独立运行的本地凭据管理器，供开发者、自动化脚本和 AI Agent 使用。你可以定义一个操作，绑定凭据并审核请求。以后只需按名称执行，调用者就能拿到业务结果，省去把 Token 写进对话的步骤。
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong><br>
+  <a href="docs/actions.zh-CN.md">操作示例</a> · <a href="docs/agents.md">Agent 使用指南</a> · <a href="SECURITY.md">安全边界</a>
+</p>
+
+Fine Keyper 是面向开发者、脚本和 AI Agent 的本地密钥保险箱。你定义并批准一个操作，例如查询当前 GitHub 账号。Agent 按名称调用，只需拿到账号和编号。
+
+> [!IMPORTANT]
+> **自动模式让密钥明文留在 Agent 的对话之外。** 相比把密钥放进环境变量，或让 Agent 自行解密配置文件，由 Keyper 代发请求或签名，可以省去 Agent 读取和传递明文的步骤，降低密钥通过提示词、聊天记录或模型服务泄露的风险。
+>
+> **请保护运行 Keyper 的主机。** 有足够系统权限的人仍可能从进程内存或系统密钥库取得密钥。接收认证信息的服务和你明确授权的外部程序也可能接触明文。请只批准可信的脚本、程序和服务，并限制返回字段。详见[安全边界](SECURITY.md)。
 
 ```console
 $ keyper run github.example --json
 {"id":12345,"login":"octocat"}
 ```
-
-上面是筛选后的示例结果。**自动模式不提供明文提取接口。** 若明确批准固定程序接收凭据，该程序仍可接触明文。请只批准可信的程序、脚本和服务。
 
 ## 功能
 
@@ -91,6 +103,27 @@ keyper action list --json
 ```
 
 新开一个 Agent 会话，尝试说「用 Fine Keyper 已批准的 github.example 查一下当前 GitHub 账号」。Skill 自身不包含凭据。详见 [Agent 使用指南](docs/agents.md)。
+
+## Python 动态扩展
+
+把请求目标和认证方式写在 YAML 中，用独立的 `.py` 文件实现业务逻辑。Keyper 把公开参数作为字符串传给 `main`。脚本通过内置的 `client.request` 调用已批准的 HTTPS 模板，由 Keyper 填入凭据、发送请求并筛选响应。无需用 pip 安装依赖。
+
+安装 Python 3 后，可以复用快速开始中创建的 `github` 凭据。在仓库根目录打开私人终端，导入并审核第一个脚本。
+
+```sh
+keyper action import examples/python/github-repos.yaml --script examples/python/github-repos.py
+keyper action test github.repos
+keyper action approve github.repos
+keyper run github.repos --input limit=5 --json
+```
+
+| 示例 | 功能 | 文件 |
+| --- | --- | --- |
+| `github.repos` | 按最近推送时间分页查询自己的公开仓库，跳过已归档项目 | [Python](examples/python/github-repos.py) · [YAML](examples/python/github-repos.yaml) |
+| `gitlab.review` | 按项目汇总非草稿合并请求编号和草稿数量 | [Python](examples/python/gitlab-review.py) · [YAML](examples/python/gitlab-review.yaml) |
+| `hooks.notify` | 本地计算 HMAC-SHA256 签名并发送构建通知，批准前需替换示例地址 | [Python](examples/python/signed-event.py) · [YAML](examples/python/signed-event.yaml) |
+
+导入时会保存一份**脚本快照**。修改本地文件后，需要重新导入并批准才会生效。Python 使用当前系统账户的权限运行，批准前请审查完整代码。参数、执行限制和签名约定见 [Python 操作指南](docs/actions.zh-CN.md#python)。
 
 ## 常用命令
 
