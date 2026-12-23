@@ -91,14 +91,16 @@ type State struct {
 	Audit        []Record
 }
 type Catalog struct {
-	UIVerify bool               `json:"uiVerify,omitempty"`
-	Requests []RequestInfo      `json:"requests,omitempty"`
-	Items    []Credential       `json:"credentials"`
-	Groups   []string           `json:"groups"`
-	Actions  map[string]Binding `json:"actions"`
-	Policies map[string]Policy  `json:"policies"`
-	Audit    []Record           `json:"audit"`
-	System   bool               `json:"system"`
+	Accounts map[string]string        `json:"accounts,omitempty"`
+	Details  map[string]actionDetails `json:"details,omitempty"`
+	UIVerify bool                     `json:"uiVerify,omitempty"`
+	Requests []RequestInfo            `json:"requests,omitempty"`
+	Items    []Credential             `json:"credentials"`
+	Groups   []string                 `json:"groups"`
+	Actions  map[string]Binding       `json:"actions"`
+	Policies map[string]Policy        `json:"policies"`
+	Audit    []Record                 `json:"audit"`
+	System   bool                     `json:"system"`
 }
 
 func (s *State) catalog(system bool) Catalog {

@@ -1,4 +1,5 @@
 name: python.example
+description: "Use Python to extract a GitHub username. Keyper handles authentication. Review the script in a terminal."
 credential: python
 type: python
 url: https://api.github.com/user

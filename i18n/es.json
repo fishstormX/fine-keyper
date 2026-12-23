@@ -379,5 +379,12 @@
   "Discard your edits and restore the built-in template? Existing actions will not change.": "¿Descartar los cambios y restaurar la plantilla integrada? Las acciones existentes no cambiarán.",
   "Use credential references only. Saving this template will not create or change an action.": "Usa solo referencias a credenciales. Guardar la plantilla no crea ni modifica acciones.",
   "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.": "Crea o edita plantillas. Elige «Usar plantilla» para copiarla en un borrador. Los cambios no afectan a acciones ni aprobaciones existentes.",
-  "Template already exists or changed. Choose another name or reopen the editor.": "La plantilla ya existe o ha cambiado. Elige otro nombre o vuelve a abrir el editor."
+  "Template already exists or changed. Choose another name or reopen the editor.": "La plantilla ya existe o ha cambiado. Elige otro nombre o vuelve a abrir el editor.",
+  "Run a local program with this credential.": "Ejecuta un programa local con esta credencial.",
+  "Run a Python script with this credential.": "Ejecuta un script de Python con esta credencial.",
+  "Send an HTTPS request with this credential.": "Envía una solicitud HTTPS con esta credencial.",
+  "System account": "Cuenta del sistema",
+  "Model role": "Rol del modelo",
+  "Unknown account": "Cuenta desconocida",
+  "System user ID": "ID de usuario del sistema"
 }

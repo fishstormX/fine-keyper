@@ -45,11 +45,14 @@ const examples = {
   },
 } as const;
 
-export type Template = {
+export type Template = ActionDetails & {
   source: string;
   digest: string;
   builtin: boolean;
   custom: boolean;
+};
+export type ActionDetails = {
+  description: string;
   action: string;
   method: string;
   target: string;
@@ -57,6 +60,64 @@ export type Template = {
   plaintext: boolean;
   type: string;
 };
+
+type Language = Parameters<typeof translate>[0];
+function descriptionText(lang: Language, text: string) {
+  const example = Object.values(examples).find(
+    (item) => item.description === text,
+  );
+  return example ? translate(lang)(example.description) : text;
+}
+
+export function ActionSummary({
+  lang,
+  item,
+  source,
+}: {
+  lang: Language;
+  item: ActionDetails;
+  source: string;
+}) {
+  const t = translate(lang);
+  const { type, method, description, credential, plaintext, target } = item;
+  const inputs = [
+    ...new Set([...source.matchAll(/\{\{input\.(\w+)\}\}/g)].map((m) => m[1])),
+  ];
+  const transport =
+    type === "command"
+      ? "CLI"
+      : type === "python"
+        ? ["Python", method].filter(Boolean).join(" · ")
+        : method;
+  const fallback =
+    type === "command"
+      ? t("Run a local program with this credential.")
+      : type === "python"
+        ? t("Run a Python script with this credential.")
+        : t("Send an HTTPS request with this credential.");
+  return (
+    <>
+      <p>{descriptionText(lang, description) || fallback}</p>
+      <div className="action-target">
+        <em className={plaintext ? "danger" : "manual"}>{transport}</em>
+        {target && <code>{target}</code>}
+        {plaintext && (
+          <strong className="danger">{t("Plaintext access")}</strong>
+        )}
+      </div>
+      <div className="meta template-fields">
+        <span>
+          {t("Credential")} · <b>{credential}</b>
+        </span>
+        {inputs.length > 0 && (
+          <span>
+            {t("Inputs")} · <b>{inputs.join(", ")}</b>
+          </span>
+        )}
+      </div>
+    </>
+  );
+}
 
 export function Templates({
   lang,
@@ -93,6 +154,7 @@ export function Templates({
           if (!item) return null;
           const {
             source,
+            description,
             action,
             method,
             custom,
@@ -144,6 +206,9 @@ export function Templates({
                   </>
                 )}
               </p>
+              {custom && description && (
+                <p>{descriptionText(lang, description)}</p>
+              )}
               {target && <code>{target}</code>}
               <div className="meta template-fields">
                 <span>

@@ -26,24 +26,25 @@ import (
 )
 
 type Action struct {
-	Name       string
-	Credential string
-	Type       string
-	Method     string
-	URL        string
-	Headers    map[string]string
-	Query      map[string]string
-	Form       map[string]string
-	JSON       any
-	Basic      []string
-	Sign       *Signature
-	Output     []string
-	Script     string
-	Inject     []string
-	Program    string
-	Args       []string
-	Env        map[string]string
-	Stdin      string
+	Description string `json:"-"` // Display only. The complete YAML still participates in approval.
+	Name        string
+	Credential  string
+	Type        string
+	Method      string
+	URL         string
+	Headers     map[string]string
+	Query       map[string]string
+	Form        map[string]string
+	JSON        any
+	Basic       []string
+	Sign        *Signature
+	Output      []string
+	Script      string
+	Inject      []string
+	Program     string
+	Args        []string
+	Env         map[string]string
+	Stdin       string
 }
 type Signature struct {
 	Algorithm string

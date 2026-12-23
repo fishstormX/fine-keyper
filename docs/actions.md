@@ -6,6 +6,7 @@ See [中文](actions.zh-CN.md). Start from a [template](../providers). Edit it i
 
 ```yaml
 name: work.open-mrs
+description: "List open merge requests for a GitLab project."
 credential: work
 type: http
 method: GET
@@ -16,6 +17,8 @@ query:
   state: opened
 output: [iid, title, web_url]
 ```
+
+The optional `description` is public text shown on action cards and in `keyper action list --json`. Templates copy it to new drafts. Editing it changes the approved YAML snapshot. Review the actual destination and parameters even when the description looks familiar.
 
 Save as `mrs.yaml`. Execute these steps locally. The vault must be unlocked for runs.
 

@@ -1,4 +1,5 @@
 name: github.example
+description: "Fetch the signed-in user’s login and ID. No input required."
 credential: github
 type: http
 url: https://api.github.com/user

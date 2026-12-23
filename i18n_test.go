@@ -45,12 +45,12 @@ func TestLocalizedApproval(t *testing.T) {
 		if a.Title == b.Title || a.Title == "" || b.Title == "" {
 			t.Fatal("ambiguous authorization scope", code)
 		}
-		for _, s := range []string{"test-param", "test-id", "test-digest", source} {
+		for _, s := range []string{"test-param", "test-id", "test-digest", source, "UID", "501"} {
 			if strings.Contains(b.Summary, s) || !strings.Contains(b.Review, s) {
 				t.Fatal("incorrect disclosure", code)
 			}
 		}
-		for _, s := range []string{"GET", "https://example.invalid", "managed", "demo", "501", "codex"} {
+		for _, s := range []string{"GET", "https://example.invalid", "managed", "demo", m.text("System account"), m.text("Model role"), "codex"} {
 			if !strings.Contains(b.Summary, s) {
 				t.Fatal("missing approval summary", code)
 			}
@@ -80,5 +80,22 @@ func TestLocalizedCLI(t *testing.T) {
 		if err == nil || json.Unmarshal(raw, &msg) != nil || msg.Error != loadMessages(code).text("run keyper init first") {
 			t.Fatal("invalid JSON error", code)
 		}
+	}
+}
+
+func TestAccountPresentation(t *testing.T) {
+	m := loadMessages("zh")
+	user := localActor("")
+	name := accountName(user.ID)
+	source := demoSource("demo", "https://example.invalid")
+	view := Inspection{RequestInfo: RequestInfo{ID: "test", Op: "action.add", Name: "demo", Actor: user}, Review: &Review{Type: "http", Source: source, Digest: "test"}}
+	q := reviewDialog(view, m)
+	if !strings.Contains(q.Summary, m.text("Default role")) || !strings.Contains(q.Summary, name) || !strings.Contains(q.Review, user.ID) {
+		t.Fatal("account or default role missing")
+	}
+	view.Actor.ID = "S-1-unknown"
+	q = reviewDialog(view, m)
+	if !strings.Contains(q.Summary, m.text("Unknown account")) || strings.Contains(q.Summary, view.Actor.ID) || !strings.Contains(q.Review, "SID") || !strings.Contains(q.Review, view.Actor.ID) {
+		t.Fatal("unresolved identity not explained")
 	}
 }

@@ -128,7 +128,18 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 			c := s.catalog(v.system)
 			if owner {
 				c.UIVerify = s.UIVerify
+				c.Details = make(map[string]actionDetails, len(c.Actions))
+				for name, b := range c.Actions {
+					c.Details[name] = describeAction(b.Source)
+				}
 				c.Requests = append(s.activeRequests(time.Now().Unix()), s.Expired...)
+				c.Accounts = map[string]string{}
+				for _, request := range c.Requests {
+					id := request.Actor.ID
+					if _, ok := c.Accounts[id]; !ok {
+						c.Accounts[id] = accountName(id)
+					}
+				}
 			}
 			if r.Configured && !owner && !r.Reviewer {
 				c.Policies = nil

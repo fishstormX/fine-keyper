@@ -314,7 +314,7 @@ func cli(a []string) (any, error) {
 				out := map[string]any{}
 				for n, b := range c.Actions {
 					x, _ := parse(b.Source)
-					out[n] = map[string]any{"type": x.Type, "credential": x.Credential, "approved": b.Approved != "", "plaintext": x.plaintext(), "requested": b.Requested, "rule": b.Rule}
+					out[n] = map[string]any{"type": x.Type, "description": x.Description, "credential": x.Credential, "approved": b.Approved != "", "plaintext": x.plaintext(), "requested": b.Requested, "rule": b.Rule}
 				}
 				return out, nil
 			}

@@ -1,4 +1,5 @@
 name: gitlab.example
+description: "Enter a project ID to list open merge requests with titles and links."
 credential: gitlab
 type: http
 url: https://gitlab.com/api/v4/projects/{{input.project}}/merge_requests

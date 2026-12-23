@@ -12,6 +12,7 @@ keyper action approve gitlab.example
 keyper run gitlab.example --input project=123 --json
 ```
 
+- 可选字段 `description` 是公开的用途说明，显示在操作卡片和 `keyper action list --json` 中。使用模板创建草稿时会复制说明。修改说明也会改变动作快照，保存后需重新审批。审核时请核对实际目标和参数。
 - `action create NAME --template gitlab --credential gitlab` 打开编辑器。`action edit NAME` 修改草稿，`action export NAME` 打印 YAML，`action disable NAME` 撤销批准，`action delete NAME` 删除。导入会覆盖同名草稿，保存后需重新审核。
 - 只支持固定 HTTPS 目标，不跟随重定向。GET、POST、PUT、PATCH、DELETE 均可。路径参数限单段，查询参数放入 `query`。多个普通参数重复传入 `--input 名称=值`。
 - `headers`、`query`、`form` 使用字符串映射。`form` 与 `json` 二选一。JSON 请求体支持嵌套对象、数组、数字、布尔值和空值。需要保留为字符串的值请加引号。Basic Auth 可用 `basic: ["{{secret.username}}", "{{secret.password}}"]`，建凭据时使用 `--fields username,password`。

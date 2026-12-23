@@ -643,3 +643,31 @@ section > .verification {
 .template-card p {
   overflow-wrap: anywhere;
 }
+
+.action-card {
+  gap: 11px;
+  overflow-wrap: anywhere;
+}
+.action-card .row,
+.action-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.action-card .row svg {
+  color: var(--accent);
+}
+.action-target {
+  font-size: 12px;
+}
+.action-target code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.action-target .danger {
+  color: var(--bad);
+}
+.action-target em.danger {
+  background: var(--warn);
+}

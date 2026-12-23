@@ -194,12 +194,20 @@ try {
     card.getByRole("button", { name, exact: true }).click();
   await cardButton("Edit");
   const original = await dialog.locator("textarea").first().inputValue();
-  const modified = original.replace("/user", "/user/repos");
-  await field("source", modified);
+  const originalDescription = await dialog
+    .locator('[name="description"]')
+    .inputValue();
+  const repoDescription = "List repositories for the current account.";
+  const modified = original
+    .replace("/user", "/user/repos")
+    .replace(originalDescription, repoDescription);
+  await field("source", original.replace("/user", "/user/repos"));
+  await field("description", repoDescription);
   await sessionClick("Save template");
   await card
     .getByText("https://api.github.com/user/repos", { exact: true })
     .waitFor();
+  await card.getByText(repoDescription, { exact: true }).waitFor();
   await cardButton("Use template");
   assert.equal(await dialog.locator("textarea").first().inputValue(), modified);
   await click("Close");
@@ -228,6 +236,11 @@ try {
   await sessionClick("Save action draft");
   await dialog.waitFor({ state: "hidden" });
   await tab("Actions");
+  await page.locator(".action-card").getByText(originalDescription).waitFor();
+  assert.equal(
+    JSON.parse(cli("action", "list", "--json"))["github.example"].description,
+    originalDescription,
+  );
   await click("Review");
   await sessionClick("Review and approve");
   await dialog.waitFor({ state: "hidden" });

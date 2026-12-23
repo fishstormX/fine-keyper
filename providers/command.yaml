@@ -1,4 +1,5 @@
 name: command.example
+description: "Set a trusted executable path. The program receives the token in plaintext via stdin. Terminal approval required."
 credential: command
 type: command
 program: /absolute/path/to/trusted-program

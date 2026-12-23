@@ -66,3 +66,33 @@ func TestDashboardTemplates(t *testing.T) {
 		t.Fatal("removed factory template")
 	}
 }
+
+func TestActionDescriptions(t *testing.T) {
+	for name, src := range templates() {
+		a, err := parse(src)
+		must(t, err)
+		info := describeAction(src)
+		if info.Description == "" || info.Description != a.Description || info.Credential != a.Credential {
+			t.Errorf("missing description or credential for %s", name)
+		}
+	}
+	src := templates()["github"]
+	a, err := parse(src)
+	must(t, err)
+	original, err := fingerprint(a, src)
+	must(t, err)
+	edited := strings.Replace(src, a.Description, "Check the current account", 1)
+	newer, err := parse(edited)
+	must(t, err)
+	digest, err := fingerprint(newer, edited)
+	must(t, err)
+	if original == digest {
+		t.Fatal("editing a description must change the approved snapshot")
+	}
+	legacy := strings.Replace(src, "description: \""+a.Description+"\"\n", "", 1)
+	old, err := parse(legacy)
+	must(t, err)
+	if old.Description != "" || describeAction(legacy).Target != a.URL {
+		t.Fatal("old actions must work without an explicit description")
+	}
+}

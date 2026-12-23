@@ -379,5 +379,12 @@
   "Discard your edits and restore the built-in template? Existing actions will not change.": "編集内容を破棄して組み込みテンプレートに戻しますか？既存のアクションには影響しません。",
   "Use credential references only. Saving this template will not create or change an action.": "認証情報は参照のみを記述してください。保存してもアクションは作成・変更されません。",
   "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.": "テンプレートを作成・編集できます。「テンプレートを使用」で下書きにコピーします。既存のアクションや承認には影響しません。",
-  "Template already exists or changed. Choose another name or reopen the editor.": "テンプレートが存在するか更新されています。別の名前を選ぶか、エディターを開き直してください。"
+  "Template already exists or changed. Choose another name or reopen the editor.": "テンプレートが存在するか更新されています。別の名前を選ぶか、エディターを開き直してください。",
+  "Run a local program with this credential.": "この認証情報を使ってローカルプログラムを実行します。",
+  "Run a Python script with this credential.": "この認証情報を使って Python スクリプトを実行します。",
+  "Send an HTTPS request with this credential.": "この認証情報を使って HTTPS リクエストを送信します。",
+  "System account": "システムアカウント",
+  "Model role": "モデルのロール",
+  "Unknown account": "不明なアカウント",
+  "System user ID": "システムユーザー ID"
 }

@@ -24,10 +24,10 @@ function run() {
         const toggle = $.NSButton.alloc.initWithFrame($.NSMakeRect(0,0,200,26))
         toggle.bordered = false
         toggle.alignment = $.NSTextAlignmentLeft
-        const pane = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(0,0,460,220))
+        const pane = $.NSScrollView.alloc.initWithFrame($.NSMakeRect(0,0,520,270))
         pane.hasVerticalScroller = true
         pane.borderType = $.NSBezelBorder
-        const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0,0,435,220))
+        const text = $.NSTextView.alloc.initWithFrame($.NSMakeRect(0,0,495,270))
         text.editable = false
         text.verticallyResizable = true
         text.textContainer.widthTracksTextView = true
@@ -36,9 +36,9 @@ function run() {
         pane.documentView = text
         let expanded = false
         function layout() {
-            const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0,0,expanded ? 460 : 335,expanded ? 250 : 26))
+            const view = $.NSView.alloc.initWithFrame($.NSMakeRect(0,0,expanded ? 520 : 360,expanded ? 300 : 26))
             toggle.title = expanded ? "▾ " + t["Hide details"] : "▸ " + t.Details
-            toggle.setFrameOrigin($.NSMakePoint(0, expanded ? 224 : 0))
+            toggle.setFrameOrigin($.NSMakePoint(0, expanded ? 274 : 0))
             view.addSubview(toggle)
             if (expanded) view.addSubview(pane)
             alert.accessoryView = view

@@ -379,5 +379,12 @@
   "Discard your edits and restore the built-in template? Existing actions will not change.": "수정 내용을 버리고 기본 템플릿으로 복원할까요? 기존 작업에는 영향이 없습니다.",
   "Use credential references only. Saving this template will not create or change an action.": "자격 증명 참조만 입력하세요. 템플릿을 저장해도 작업을 만들거나 변경하지 않습니다.",
   "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.": "템플릿을 만들거나 편집하세요. ‘템플릿 사용’을 누르면 초안에 복사됩니다. 기존 작업과 승인에는 영향이 없습니다.",
-  "Template already exists or changed. Choose another name or reopen the editor.": "템플릿이 이미 있거나 변경되었습니다. 다른 이름을 선택하거나 편집기를 다시 여세요."
+  "Template already exists or changed. Choose another name or reopen the editor.": "템플릿이 이미 있거나 변경되었습니다. 다른 이름을 선택하거나 편집기를 다시 여세요.",
+  "Run a local program with this credential.": "이 자격 증명으로 로컬 프로그램을 실행합니다.",
+  "Run a Python script with this credential.": "이 자격 증명으로 Python 스크립트를 실행합니다.",
+  "Send an HTTPS request with this credential.": "이 자격 증명으로 HTTPS 요청을 보냅니다.",
+  "System account": "시스템 계정",
+  "Model role": "모델 역할",
+  "Unknown account": "알 수 없는 계정",
+  "System user ID": "시스템 사용자 ID"
 }

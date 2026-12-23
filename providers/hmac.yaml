@@ -1,4 +1,5 @@
 name: hmac.example
+description: "Replace the example URL. Sign the message with HMAC-SHA256 and send it in a POST request."
 credential: hmac
 type: http
 method: POST

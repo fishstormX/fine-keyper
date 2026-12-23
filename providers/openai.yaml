@@ -1,4 +1,5 @@
 name: openai.example
+description: "List models available to this API key. No prompt is sent."
 credential: openai
 type: http
 url: https://api.openai.com/v1/models

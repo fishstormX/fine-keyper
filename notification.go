@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os/user"
 	"path/filepath"
+	"strings"
 	"time"
+	"unicode"
 )
 
 func declined(id string) error { return fmt.Errorf("approval rejected (ticket %s)", id) }
@@ -20,6 +23,30 @@ func (v *Vault) claimDialog(id string) func() {
 		return nil
 	}
 	return lockPrompt(filepath.Join(v.dir, ".prompt-"+id))
+}
+
+// Resolve display names only after OS authentication. Authorization and
+// audit records continue to use the authenticated UID or Windows SID.
+func accountName(id string) string {
+	if id == "" {
+		return ""
+	}
+	u, err := user.Current()
+	if err != nil || u.Uid != id {
+		u, err = user.LookupId(id)
+	}
+	if err != nil || u.Username == id || strings.IndexFunc(u.Username, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return ""
+	}
+	return u.Username
+}
+
+func accountIDLabel(id string, m messages) string {
+	kind := "UID"
+	if strings.HasPrefix(id, "S-") {
+		kind = "SID"
+	}
+	return m.text("System user ID") + " (" + kind + ")"
 }
 
 func reviewDialog(view Inspection, m messages) dialogRequest {
@@ -44,17 +71,23 @@ func reviewDialog(view Inspection, m messages) dialogRequest {
 	default:
 		return dialogRequest{}
 	}
-	caller := m.text("Caller") + "  " + view.Actor.ID
-	if view.Actor.Role != "" {
-		caller += "   ·   " + m.text("Role") + "  " + view.Actor.Role
+	account := accountName(view.Actor.ID)
+	if account == "" {
+		account = m.text("Unknown account")
 	}
-	summary := fmt.Sprintf("%s  https://%s\n%s  %s   ·   %s  %s\n%s\n\n%s",
-		a.Method, target.Host, m.text("Action"), a.Name, m.text("Credential"), a.Credential,
-		caller, m.text("This action can send data or make changes."))
-	var details string
+	role := view.Actor.Role
+	if role == "" {
+		role = m.text("Default role")
+	}
+	summary := fmt.Sprintf("%s  %s   ·   %s  %s\n%s  %s   ·   %s  %s\n%s  https://%s\n\n%s",
+		m.text("System account"), account, m.text("Model role"), role,
+		m.text("Action"), a.Name, m.text("Credential"), a.Credential,
+		a.Method, target.Host, m.text("This action can send data or make changes."))
+	caller := accountIDLabel(view.Actor.ID, m) + "  " + view.Actor.ID
+	details := caller + "\n"
 	if len(view.Inputs) > 0 {
 		inputs, _ := json.MarshalIndent(view.Inputs, "", "  ")
-		details = m.text("Inputs") + "\n" + string(inputs) + "\n\n"
+		details += m.text("Inputs") + "\n" + string(inputs) + "\n\n"
 	}
 	details += fmt.Sprintf("SHA-256  %s\n%s  %s\n\n%s\n%s", r.Digest, m.text("Ticket"), view.ID, m.text("Source"), r.Source)
 	return dialogRequest{Title: title, Summary: summary, Review: details}

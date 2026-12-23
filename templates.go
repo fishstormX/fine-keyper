@@ -9,16 +9,21 @@ import (
 // The dashboard stores only local overrides and new templates. A template is
 // never a Binding: using it copies its source into a separate action draft.
 type templateView struct {
-	Source     string `json:"source"`
-	Builtin    bool   `json:"builtin"`
-	Custom     bool   `json:"custom"`
-	Digest     string `json:"digest"`
-	Action     string `json:"action"`
-	Type       string `json:"type"`
-	Method     string `json:"method"`
-	Target     string `json:"target"`
-	Credential string `json:"credential"`
-	Plaintext  bool   `json:"plaintext"`
+	Source  string `json:"source"`
+	Builtin bool   `json:"builtin"`
+	Custom  bool   `json:"custom"`
+	Digest  string `json:"digest"`
+	actionDetails
+}
+
+type actionDetails struct {
+	Description string `json:"description"`
+	Action      string `json:"action"`
+	Type        string `json:"type"`
+	Method      string `json:"method"`
+	Target      string `json:"target"`
+	Credential  string `json:"credential"`
+	Plaintext   bool   `json:"plaintext"`
 }
 
 func templateDigest(source string) string {
@@ -28,20 +33,21 @@ func templateDigest(source string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(source)))
 }
 
+func describeAction(source string) actionDetails {
+	// Keep templates editable if a program path is for a different OS.
+	a, _ := parse(source)
+	target := a.URL
+	if a.Type == "command" {
+		target = a.Program
+	}
+	return actionDetails{Description: a.Description, Action: a.Name, Type: a.Type, Method: a.Method, Target: target, Credential: a.Credential, Plaintext: a.plaintext()}
+}
+
 func (s *State) templateCatalog() map[string]templateView {
 	base := templates()
 	out := make(map[string]templateView)
 	add := func(name, source string, custom bool) {
-		// An imported vault may contain a program path for a different OS.
-		// Keep the source editable even if it no longer validates locally.
-		a, _ := parse(source)
-		target := a.URL
-		if a.Type == "command" {
-			target = a.Program
-		}
-		out[name] = templateView{Source: source, Builtin: base[name] != "", Custom: custom,
-			Digest: templateDigest(source), Action: a.Name, Type: a.Type, Method: a.Method,
-			Target: target, Credential: a.Credential, Plaintext: a.plaintext()}
+		out[name] = templateView{Source: source, Builtin: base[name] != "", Custom: custom, Digest: templateDigest(source), actionDetails: describeAction(source)}
 	}
 	for name, source := range base {
 		add(name, source, false)

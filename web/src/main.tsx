@@ -29,7 +29,12 @@ import {
   translate,
 } from "./i18n";
 import "./style.css";
-import { Templates, type Template } from "./Templates";
+import {
+  Templates,
+  ActionSummary,
+  type ActionDetails,
+  type Template,
+} from "./Templates";
 import { AccessSettings, operations } from "./AccessSettings";
 
 type Item = {
@@ -60,9 +65,11 @@ type Ticket = {
 type Vault = {
   uiVerify?: boolean;
   requests?: Ticket[];
+  accounts?: Record<string, string>;
   credentials: Item[];
   groups: string[];
   actions: Record<string, Action>;
+  details?: Record<string, ActionDetails>;
   audit: {
     at: string;
     event: string;
@@ -116,6 +123,53 @@ async function request(op: string, data: object = {}) {
   if (!res.ok) throw Error(msg?.error || "local service unavailable");
   return msg;
 }
+// Keep the YAML visible and authoritative. Only edit an unambiguous
+// top-level line. Block scalars, aliases and flow mappings stay in YAML.
+function DescriptionField({
+  source,
+  change,
+  label,
+}: {
+  source: string;
+  change: (source: string) => void;
+  label: string;
+}) {
+  const line = /^description:[ \t]*(.*)$/m.exec(source);
+  let value = "";
+  if (line) {
+    try {
+      value = JSON.parse(line[1]);
+      if (typeof value !== "string" || /[\r\n]/.test(value)) return null;
+    } catch {
+      return null;
+    }
+  } else if (
+    /^(?:[ \t]*[{"']|---|%|[ \t]+description:)/.test(source) ||
+    /^["']description["']\s*:/m.test(source)
+  )
+    return null;
+  return (
+    <label>
+      {label}
+      <input
+        name="description"
+        value={value}
+        onChange={(event) => {
+          const next = event.target.value;
+          const text = "description: " + JSON.stringify(next);
+          change(
+            line
+              ? source.slice(0, line.index) +
+                  text +
+                  source.slice(line.index + line[0].length)
+              : text + "\n" + source,
+          );
+        }}
+      />
+    </label>
+  );
+}
+
 function App() {
   const [selected, selectLanguage] = useState(preference);
   const [system, setSystem] = useState(systemLanguage);
@@ -413,11 +467,13 @@ function App() {
       </span>
     );
   }
+  const accounts = v.accounts;
   function ticketLabel(ticket: Ticket) {
     return (
       <p>
-        {t(operations[ticket.op])} · {t("Caller")} {ticket.actor.id} ·{" "}
-        {ticket.actor.role || t("Default role")}
+        {t(operations[ticket.op])} · {t("System account")}{" "}
+        <bdi>{accounts?.[ticket.actor.id] || t("Unknown account")}</bdi> ·{" "}
+        {t("Model role")} <bdi>{ticket.actor.role || t("Default role")}</bdi>
         <br />
         {remaining(ticket)}
         {expired(ticket) ? t("Expired") : t("Expires")} ·{" "}
@@ -738,8 +794,9 @@ function App() {
                   (r) => r.op === "action.add" && r.name === name,
                 );
                 const lapsed = b.requested && !ticket;
+                const info = v.details?.[name];
                 return (
-                  <article key={name}>
+                  <article key={name} className="action-card">
                     <div className="row">
                       <Zap />
                       <h3>{name}</h3>
@@ -756,6 +813,13 @@ function App() {
                             : t("Draft")}
                       </em>
                     </div>
+                    {info && (
+                      <ActionSummary
+                        lang={lang}
+                        source={b.source}
+                        item={info}
+                      />
+                    )}
                     <div className="buttons">
                       {btn("action.save", name, t("Edit"), undefined, b.source)}
                       {b.approved ? (
@@ -1059,6 +1123,11 @@ function App() {
                     }}
                   />
                 </label>
+                <DescriptionField
+                  label={t("Description")}
+                  source={f.source || ""}
+                  change={(source) => modal({ ...f, source })}
+                />
                 <label>
                   {f.op === "template.save"
                     ? t(
@@ -1170,6 +1239,10 @@ function App() {
               <>
                 {ticketLabel(f.ticket)}
                 <code>
+                  {t("System user ID")} (
+                  {f.ticket.actor.id.startsWith("S-") ? "SID" : "UID"}) ·{" "}
+                  {f.ticket.actor.id}
+                  <br />
                   {t("Ticket")} · {f.ticket.id}
                 </code>
                 {f.op === "approval.approve" && !expired(f.ticket) && (
