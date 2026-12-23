@@ -2,6 +2,7 @@ import { useState, useEffect, FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Inbox,
+  Timer,
   KeyRound,
   Folder,
   Zap,
@@ -28,7 +29,7 @@ import {
   translate,
 } from "./i18n";
 import "./style.css";
-import { Templates } from "./Templates";
+import { Templates, type Template } from "./Templates";
 import { AccessSettings, operations } from "./AccessSettings";
 
 type Item = {
@@ -72,6 +73,7 @@ type Vault = {
   system: boolean;
 };
 type Form = {
+  builtin?: boolean;
   ticket?: Ticket;
   inputs?: Record<string, string>;
   fields?: string[];
@@ -136,7 +138,7 @@ function App() {
     t("Pending approvals"),
   ];
   const [v, set] = useState<Vault>(),
-    [templates, providers] = useState<Record<string, string>>({});
+    [templates, providers] = useState<Record<string, Template>>({});
   const [page, go] = useState(0),
     [q, query] = useState(""),
     [group, filter] = useState("");
@@ -168,6 +170,8 @@ function App() {
     close();
     go(i);
     if (i === 7 || i === 2 || i === 4) void perform(load);
+    if (i === 3)
+      void perform(async () => providers(await request("templates")));
     query("");
     filter("");
   }
@@ -264,6 +268,10 @@ function App() {
   );
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (f?.ticket && f.ticket.expires <= Date.now() / 1000) {
+      setClock(Date.now() / 1000);
+      return;
+    }
     const data = new FormData(e.currentTarget);
     const str = (k: string) => String(data.get(k) || "");
     void perform(async () => {
@@ -297,11 +305,13 @@ function App() {
         if (Object.keys(body.values as object).length !== fields.length)
           throw Error("Duplicate field");
       }
-      if (op === "action.save") {
+      if (op === "action.save" || op === "template.save") {
         body.source = f.source;
         body.script = f.script;
-        body.name = "";
+        if (op === "action.save") body.name = "";
       }
+      if (op === "template.save" || op === "template.delete")
+        body.digest = f.digest;
       if (op === "ui.verification") body.verify = !v.uiVerify;
       if (f.ticket) {
         body.ticket = f.ticket.id;
@@ -320,6 +330,8 @@ function App() {
         }
       }
       const response = await request(op, body);
+      if (op === "template.save" || op === "template.delete")
+        providers(await request("templates"));
       if (op === "get" || op === "run") {
         show(JSON.stringify(response, null, 2));
         modal({ op: "result", name });
@@ -385,12 +397,29 @@ function App() {
       });
     });
   }
+  function remaining(ticket: Ticket) {
+    if (expired(ticket)) return null;
+    const seconds = ticket.expires - Math.floor(clock);
+    const time = [Math.floor(seconds / 60), seconds % 60]
+      .map((n) => String(n).padStart(2, "0"))
+      .join(":");
+    return (
+      <span
+        role="timer"
+        className={seconds <= 60 ? "countdown urgent" : "countdown"}
+      >
+        <Timer />
+        {t("Time left")} {time}
+      </span>
+    );
+  }
   function ticketLabel(ticket: Ticket) {
     return (
       <p>
         {t(operations[ticket.op])} · {t("Caller")} {ticket.actor.id} ·{" "}
         {ticket.actor.role || t("Default role")}
         <br />
+        {remaining(ticket)}
         {expired(ticket) ? t("Expired") : t("Expires")} ·{" "}
         {new Date(ticket.expires * 1000).toLocaleString(lang)}
       </p>
@@ -434,6 +463,10 @@ function App() {
     delete: t("Delete credential"),
     enable: t("Enable"),
     disable: t("Disable"),
+    "template.save": t("Save template"),
+    "template.delete": f?.builtin
+      ? t("Restore original")
+      : t("Delete template"),
     "action.save": t("Save action draft"),
     "action.approve": t("Review and approve"),
     "action.disable": t("Revoke approval"),
@@ -511,15 +544,25 @@ function App() {
                 {t("Refresh")}
               </button>
             )}
-            {page < 3 && (
+            {page < 4 && (
               <button
                 className="primary"
                 onClick={() =>
-                  open({ op: ["add", "group", "action.save"][page], name: "" })
+                  open({
+                    op: ["add", "group", "action.save", "template.save"][page],
+                    name: "",
+                  })
                 }
               >
                 <Plus />
-                {[titles.add, titles.group, t("New action")][page]}
+                {
+                  [
+                    titles.add,
+                    titles.group,
+                    t("New action"),
+                    t("New template"),
+                  ][page]
+                }
               </button>
             )}
           </div>
@@ -700,6 +743,7 @@ function App() {
                     <div className="row">
                       <Zap />
                       <h3>{name}</h3>
+                      {ticket && remaining(ticket)}
                       <em className={b.approved ? "" : "manual"}>
                         {b.approved
                           ? b.rule
@@ -758,14 +802,27 @@ function App() {
             <Templates
               lang={lang}
               templates={templates}
-              button={(k, s) =>
-                btn(
-                  "action.save",
-                  k + ".example",
-                  t("Use template"),
-                  undefined,
-                  s,
+              busy={busy}
+              edit={(name, item) =>
+                void perform(async () =>
+                  open({
+                    name,
+                    op: "template.save",
+                    digest: item.digest,
+                    ...(await request("action.parts", { source: item.source })),
+                  }),
                 )
+              }
+              remove={(name, item) =>
+                open({
+                  name,
+                  op: "template.delete",
+                  builtin: item.builtin,
+                  digest: item.digest,
+                })
+              }
+              button={(k, s) =>
+                btn("action.save", k, t("Use template"), undefined, s)
               }
             />
           )}
@@ -853,11 +910,17 @@ function App() {
             className="dialog"
             onSubmit={submit}
             role="dialog"
-            aria-label={titles[f.op]}
+            aria-labelledby="dialog-title"
             autoComplete="off"
           >
             <div className="row">
-              <h2>{titles[f.op]}</h2>
+              <h2 id="dialog-title">
+                {f.op === "template.save"
+                  ? f.name
+                    ? t("Edit template")
+                    : t("New template")
+                  : titles[f.op]}
+              </h2>
               <button
                 type="button"
                 aria-label={t("Close")}
@@ -867,9 +930,10 @@ function App() {
                 <X />
               </button>
             </div>
-            {["add", "group"].includes(f.op) ? (
+            {["add", "group"].includes(f.op) ||
+            (f.op === "template.save" && !f.name) ? (
               <label>
-                {t("Name")}
+                {f.op === "template.save" ? t("Template name") : t("Name")}
                 <input name="name" defaultValue={f.name} required />
               </label>
             ) : (
@@ -948,7 +1012,18 @@ function App() {
                 </div>
               </>
             )}
-            {f.op === "action.save" && (
+            {f.op === "template.delete" && (
+              <p className="warning">
+                {f.builtin
+                  ? t(
+                      "Discard your edits and restore the built-in template? Existing actions will not change.",
+                    )
+                  : t(
+                      "Delete this template? Existing actions will not change.",
+                    )}
+              </p>
+            )}
+            {(f.op === "action.save" || f.op === "template.save") && (
               <>
                 <label>
                   {t("Import a YAML file or paste below")}
@@ -985,9 +1060,13 @@ function App() {
                   />
                 </label>
                 <label>
-                  {t(
-                    "Use references only. Saving replaces the action with the same YAML name and revokes its approval.",
-                  )}
+                  {f.op === "template.save"
+                    ? t(
+                        "Use credential references only. Saving this template will not create or change an action.",
+                      )
+                    : t(
+                        "Use references only. Saving replaces the action with the same YAML name and revokes its approval.",
+                      )}
                   <textarea
                     rows={f.script === undefined ? 13 : 7}
                     spellCheck={false}
@@ -1093,7 +1172,7 @@ function App() {
                 <code>
                   {t("Ticket")} · {f.ticket.id}
                 </code>
-                {f.op === "approval.approve" && (
+                {f.op === "approval.approve" && !expired(f.ticket) && (
                   <>
                     <p className="warning">
                       {f.ticket.op === "key.use"
@@ -1115,7 +1194,7 @@ function App() {
                 )}
               </>
             )}
-            {codeReview && (
+            {codeReview && (!f.ticket || !expired(f.ticket)) && (
               <>
                 <p className="warning">
                   {f.type === "command"
@@ -1167,10 +1246,11 @@ function App() {
             )}
             {f.op === "result" ? (
               <pre>{result}</pre>
-            ) : codeReview && f.type !== "http" ? null : f.ticket &&
-              expired(f.ticket) ? (
-              <p className="warning">{t("Expired")}</p>
-            ) : (
+            ) : f.ticket && expired(f.ticket) ? (
+              <p className="warning">
+                {t("Request expired. Submit again or save a new draft.")}
+              </p>
+            ) : codeReview && f.type !== "http" ? null : (
               <>
                 {(f.op === "ui.verification" || v.uiVerify) && auth}
                 <button className="primary" disabled={busy || !!f.problem}>

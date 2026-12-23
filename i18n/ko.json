@@ -364,5 +364,20 @@
   "Set a trusted executable path. The program receives the token in plaintext via stdin. Terminal approval required.": "신뢰하는 실행 파일 경로를 지정하세요. 프로그램이 표준 입력으로 평문 토큰을 받으므로 터미널 승인이 필요합니다.",
   "use keyper ui [start] [--port N] [--no-open] [--socket PATH], status or stop": "keyper ui [start] [--port N] [--no-open] [--socket PATH], status 또는 stop을 사용하세요",
   "dashboard already running with different port or socket settings": "대시보드가 다른 소켓 설정으로 실행 중입니다",
-  "dashboard port unavailable; choose another with --port": "포트를 사용할 수 없습니다. --port로 다른 포트를 지정하세요"
+  "dashboard port unavailable; choose another with --port": "포트를 사용할 수 없습니다. --port로 다른 포트를 지정하세요",
+  "Time left": "남은 시간",
+  "New template": "새 템플릿",
+  "Template name": "템플릿 이름",
+  "Edit template": "템플릿 편집",
+  "Save template": "템플릿 저장",
+  "Delete template": "템플릿 삭제",
+  "Modified template": "수정된 기본 템플릿",
+  "Custom template": "사용자 지정 템플릿",
+  "Plaintext access": "평문 접근",
+  "Restore original": "기본값 복원",
+  "Delete this template? Existing actions will not change.": "템플릿을 삭제할까요? 기존 작업에는 영향이 없습니다.",
+  "Discard your edits and restore the built-in template? Existing actions will not change.": "수정 내용을 버리고 기본 템플릿으로 복원할까요? 기존 작업에는 영향이 없습니다.",
+  "Use credential references only. Saving this template will not create or change an action.": "자격 증명 참조만 입력하세요. 템플릿을 저장해도 작업을 만들거나 변경하지 않습니다.",
+  "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.": "템플릿을 만들거나 편집하세요. ‘템플릿 사용’을 누르면 초안에 복사됩니다. 기존 작업과 승인에는 영향이 없습니다.",
+  "Template already exists or changed. Choose another name or reopen the editor.": "템플릿이 이미 있거나 변경되었습니다. 다른 이름을 선택하거나 편집기를 다시 여세요."
 }

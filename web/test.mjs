@@ -189,13 +189,41 @@ try {
   await tab("Templates");
   await page.getByText("GitHub profile").waitFor();
   assert.equal(await page.locator(".template-card").count(), 6);
+  const card = page.locator(".template-card").first();
+  const cardButton = (name) =>
+    card.getByRole("button", { name, exact: true }).click();
+  await cardButton("Edit");
+  const original = await dialog.locator("textarea").first().inputValue();
+  const modified = original.replace("/user", "/user/repos");
+  await field("source", modified);
+  await sessionClick("Save template");
+  await card
+    .getByText("https://api.github.com/user/repos", { exact: true })
+    .waitFor();
+  await cardButton("Use template");
+  assert.equal(await dialog.locator("textarea").first().inputValue(), modified);
+  await click("Close");
+  await cardButton("Restore original");
+  await sessionClick("Restore original");
+  await page.getByText("GitHub profile").waitFor();
+  await click("New template");
+  await field("name", "my-repos");
+  await field("source", modified);
+  await sessionClick("Save template");
+  await card.getByText("my-repos").waitFor();
+  await cardButton("Delete");
+  await sessionClick("Delete template");
+  await card
+    .getByText("my-repos", { exact: true })
+    .waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".template-card").count(), 6);
   await page.locator(".template-card").first().locator("summary").click();
   await page.locator(".template-card pre").first().waitFor();
   await page
     .locator("article")
     .filter({ hasText: "api.github.com" })
     .first()
-    .getByRole("button")
+    .getByRole("button", { name: "Use template" })
     .click();
   await sessionClick("Save action draft");
   await dialog.waitFor({ state: "hidden" });
@@ -236,9 +264,18 @@ try {
     cli("action", "request", file, "--json", "--terminal"),
   );
   assert.equal(proposal.status, "pending");
+  await tab("Actions");
+  await page
+    .locator("article")
+    .filter({ hasText: "agent.request" })
+    .getByRole("timer")
+    .waitFor();
   await tab("Pending approvals");
   await click("Refresh");
+  const timer = page.locator(".ticket").getByRole("timer");
+  assert.match(await timer.innerText(), /^Time left (14:\d\d|15:00)$/);
   await click("Review");
+  await dialog.getByRole("timer").waitFor();
   await sessionClick("Review and approve");
   await page.getByText("No actions awaiting review.").waitFor();
   assert.equal(
@@ -388,7 +425,18 @@ try {
   );
   await click("Refresh");
   await page.getByText(retry.ticket, { exact: false }).waitFor();
+  await click("Review");
+  await dialog.getByRole("timer").waitFor();
+  await page.clock.setFixedTime(new Date(Date.now() + 855000));
+  await dialog.locator(".countdown.urgent").waitFor();
+  assert.match(await timer.innerText(), /^Time left 00:\d\d$/);
   await page.clock.setFixedTime(new Date(Date.now() + 901000));
+  await dialog.getByRole("timer").waitFor({ state: "hidden" });
+  assert.equal(
+    await dialog.getByRole("button", { name: "Review and approve" }).count(),
+    0,
+  );
+  await click("Close");
   await page.getByRole("button", { name: "Expired · 1" }).click();
   await page.locator(".ticket").filter({ hasText: retry.ticket }).waitFor();
   assert.equal(await page.locator(".ticket button").count(), 0);

@@ -64,7 +64,7 @@ The heading distinguishes permission for **future calls** from a **single reques
 - **Reject** fails the command and records `rejected`.
 - **Later**, closing the window and timeout return `pending` with the ticket ID. The window waits up to two minutes, bounded by the requested timeout and ticket expiry. A decision ends the wait.
 
-Without a dialog, use `--wait` to wait up to 300 seconds by default. A timeout leaves the ticket pending. Tickets expire after 15 minutes. The **Expired** tab retains the most recent 128 expired tickets separately from the 256 live slots. Expiry also invalidates an unused single-run grant. The original caller can query `approvals status ID` for `expired`. Submit again for a new ticket. A sealed anonymous submission while locked has no authenticated ticket and becomes an owner draft after unlock.
+Without a dialog, use `--wait` to wait up to 300 seconds by default. A timeout leaves the ticket pending. Tickets expire after 15 minutes. The dashboard counts down in the queue and review dialog, highlights the final minute and removes decision buttons at expiry. The **Expired** tab retains the most recent 128 expired tickets separately from the 256 live slots. Expiry also invalidates an unused single-run grant. The original caller can query `approvals status ID` for `expired`. Submit again for a new ticket. A sealed anonymous submission while locked has no authenticated ticket and becomes an owner draft after unlock.
 
 ### Language
 

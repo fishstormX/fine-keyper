@@ -284,7 +284,11 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	case "action.parts":
 		return splitAction(j.Source), nil
 	case "templates":
-		return templates(), nil
+		s, _, err := h.v.read(key)
+		if err != nil {
+			return nil, err
+		}
+		return s.templateCatalog(), nil
 	case "list", "review", "ready":
 		return h.v.useAs(j, key, localActor(""), true)
 	case "access.show", "access.preview", "access.apply", "access.reset":
@@ -296,7 +300,7 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 		}
 		defer clear(keys)
 		return h.v.admin(j, keys)
-	case "run", "action.request", "approval.approve", "approval.reject", "action.approve", "action.save":
+	case "run", "action.request", "approval.approve", "approval.reject", "action.approve", "action.save", "template.save", "template.delete":
 		if verify {
 			keys, err := h.browserKeys(j.Password, auth)
 			if err != nil {
@@ -313,6 +317,10 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	}
 	if j.Op == "action.request" || j.Op == "run" {
 		return h.v.useAs(j, key, localActor(""), true)
+	}
+	if j.Op == "template.save" || j.Op == "template.delete" {
+		err := h.v.change(key, func(s *State) error { return s.editTemplate(j) })
+		return map[string]bool{"ok": err == nil}, err
 	}
 	// Never grant this capability to the on-disk CLI session token.
 	if j.Op == "action.save" || j.Op == "action.approve" {

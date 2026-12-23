@@ -78,6 +78,7 @@ type Record struct {
 	Name      string `json:"name"`
 }
 type State struct {
+	Templates    map[string]string `json:",omitempty"`
 	UIVerify     bool
 	Expired      []RequestInfo
 	Access       *Access

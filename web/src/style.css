@@ -611,3 +611,35 @@ section > .verification {
   flex-wrap: wrap;
   gap: 6px 18px;
 }
+.countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--soft);
+  color: var(--accent);
+  padding: 4px 9px;
+  margin: 6px 10px 0 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.countdown svg {
+  width: 15px;
+  height: 15px;
+}
+.countdown.urgent {
+  color: var(--bad);
+  background: var(--warn);
+}
+.row:has(.countdown) {
+  flex-wrap: wrap;
+}
+.row .countdown {
+  margin: 0;
+}
+.template-card h3,
+.template-card p {
+  overflow-wrap: anywhere;
+}

@@ -364,5 +364,20 @@
   "Set a trusted executable path. The program receives the token in plaintext via stdin. Terminal approval required.": "信頼できる実行ファイルを指定します。標準入力で平文トークンを受け取るため、端末での承認が必要です。",
   "use keyper ui [start] [--port N] [--no-open] [--socket PATH], status or stop": "keyper ui [start] [--port N] [--no-open] [--socket PATH]、status または stop を使用してください",
   "dashboard already running with different port or socket settings": "管理画面は別のソケット設定で起動しています",
-  "dashboard port unavailable; choose another with --port": "ポートを使用できません。--port で別のポートを指定してください"
+  "dashboard port unavailable; choose another with --port": "ポートを使用できません。--port で別のポートを指定してください",
+  "Time left": "残り",
+  "New template": "新規テンプレート",
+  "Template name": "テンプレート名",
+  "Edit template": "テンプレートを編集",
+  "Save template": "テンプレートを保存",
+  "Delete template": "テンプレートを削除",
+  "Modified template": "変更済みの組み込みテンプレート",
+  "Custom template": "カスタムテンプレート",
+  "Plaintext access": "平文へのアクセス",
+  "Restore original": "初期状態に戻す",
+  "Delete this template? Existing actions will not change.": "テンプレートを削除しますか？既存のアクションには影響しません。",
+  "Discard your edits and restore the built-in template? Existing actions will not change.": "編集内容を破棄して組み込みテンプレートに戻しますか？既存のアクションには影響しません。",
+  "Use credential references only. Saving this template will not create or change an action.": "認証情報は参照のみを記述してください。保存してもアクションは作成・変更されません。",
+  "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.": "テンプレートを作成・編集できます。「テンプレートを使用」で下書きにコピーします。既存のアクションや承認には影響しません。",
+  "Template already exists or changed. Choose another name or reopen the editor.": "テンプレートが存在するか更新されています。別の名前を選ぶか、エディターを開き直してください。"
 }

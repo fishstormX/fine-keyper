@@ -90,7 +90,11 @@ keyper ui stop     # Stop the dashboard and its optional peer socket
 
 Repeated starts with the same socket settings return the existing address. Each command supports `--json`. Use `keyper ui start --socket PATH` for [cross-account access](docs/access.md#delegate-to-another-os-account). Stop ends the browser session. To suspend keyring-backed use as well, run `keyper lock` before stopping. If a request is active, finish it and try again. Use the original terminal to stop `keyper unlock` or an older service.
 
-**Dashboard guide.** **Templates** explains each example’s purpose, credential, inputs and destination. **Actions** lists saved versions and drafts. **Pending approvals** shows actual tickets for proposals, individual runs and credential changes. The **Expired** tab keeps the last 128 expired tickets for reference. Submit a new request to continue.
+**Templates** lets you create, edit and delete personal templates or customize and restore the built-in examples. Import YAML or paste it, then attach a Python file if needed. Store credential references only. Edits are encrypted in this vault and follow the dashboard password setting. The CLI’s built-in examples stay unchanged.
+
+**Use template** opens an independent action draft. Check the YAML name before saving in **Actions**. Saving over an existing action revokes its approval. Editing the template itself leaves actions and approvals untouched.
+
+**Pending approvals** shows tickets for proposals, individual runs and credential changes. The list and review dialog count down to expiry and highlight the last minute. The **Expired** tab keeps the last 128 expired tickets for reference. Submit a new request to continue.
 
 **Settings → Verify each dashboard change** is off by default. After sign-in, anyone with access to that tab can edit permissions and reveal Manual credentials until you lock the vault. Enable verification to require the password for writes, approvals, runs and Manual reveals. Changing the switch always requires the password. Managed credentials cannot be revealed.
 

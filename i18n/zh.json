@@ -364,5 +364,20 @@
   "Set a trusted executable path. The program receives the token in plaintext via stdin. Terminal approval required.": "指定可信程序路径。程序会通过标准输入接收明文令牌，必须在终端批准。",
   "use keyper ui [start] [--port N] [--no-open] [--socket PATH], status or stop": "请使用 keyper ui [start] [--port N] [--no-open] [--socket PATH]、status 或 stop",
   "dashboard already running with different port or socket settings": "面板正在使用其他端口或套接字配置，请先停止面板",
-  "dashboard port unavailable; choose another with --port": "管理面板端口不可用，请用 --port 指定其他端口"
+  "dashboard port unavailable; choose another with --port": "管理面板端口不可用，请用 --port 指定其他端口",
+  "Time left": "剩余",
+  "New template": "新建模板",
+  "Template name": "模板名称",
+  "Edit template": "编辑模板",
+  "Save template": "保存模板",
+  "Delete template": "删除模板",
+  "Modified template": "已修改的内置模板",
+  "Custom template": "自定义模板",
+  "Plaintext access": "可访问明文",
+  "Restore original": "恢复内置模板",
+  "Delete this template? Existing actions will not change.": "确定删除此模板？已创建的动作不受影响。",
+  "Discard your edits and restore the built-in template? Existing actions will not change.": "放弃修改并恢复内置模板？已创建的动作不受影响。",
+  "Use credential references only. Saving this template will not create or change an action.": "只填写凭据引用，勿填入密钥明文。保存模板不会创建或修改动作。",
+  "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.": "在这里新建或编辑可复用的模板。点击「使用模板」将内容复制到动作草稿。修改模板不会影响已有动作和审批。",
+  "Template already exists or changed. Choose another name or reopen the editor.": "模板已存在或内容已变更。请换个名称，或重新打开编辑器。"
 }

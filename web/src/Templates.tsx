@@ -45,30 +45,70 @@ const examples = {
   },
 } as const;
 
+export type Template = {
+  source: string;
+  digest: string;
+  builtin: boolean;
+  custom: boolean;
+  action: string;
+  method: string;
+  target: string;
+  credential: string;
+  plaintext: boolean;
+  type: string;
+};
+
 export function Templates({
   lang,
   templates,
   button,
+  edit,
+  remove,
+  busy,
 }: {
   lang: Parameters<typeof translate>[0];
-  templates: Record<string, string>;
+  templates: Record<string, Template>;
   button: (name: string, source: string) => ReactNode;
+  edit: (name: string, item: Template) => void;
+  remove: (name: string, item: Template) => void;
+  busy: boolean;
 }) {
   const t = translate(lang);
+  const keys = [
+    ...Object.keys(templates)
+      .filter((k) => !templates[k].builtin)
+      .sort(),
+    ...Object.keys(examples),
+  ];
   return (
     <>
       <p className="page-intro">
         {t(
-          "Choose a starting point, edit the action name and credential, then save a draft. Templates never run on selection.",
+          "Create or edit reusable templates. Select “Use template” to copy one into a draft. Template edits leave existing actions and approvals unchanged.",
         )}
       </p>
       <div className="grid">
-        {(Object.keys(examples) as (keyof typeof examples)[]).map((key) => {
-          const source = templates[key];
-          if (!source) return null;
-          const { icon: Icon, title, description, method } = examples[key];
-          const credential = source.match(/^credential: (.+)$/m)?.[1];
-          const endpoint = source.match(/^(?:url|program): (.+)$/m)?.[1];
+        {keys.map((key) => {
+          const item = templates[key];
+          if (!item) return null;
+          const {
+            source,
+            action,
+            method,
+            custom,
+            builtin,
+            credential,
+            target,
+            type,
+            plaintext,
+          } = item;
+          const example =
+            builtin && !custom
+              ? examples[key as keyof typeof examples]
+              : undefined;
+          const Icon =
+            example?.icon ??
+            (type === "command" ? Terminal : type === "python" ? Code2 : Globe);
           const inputs = Array.from(
             new Set(
               [...source.matchAll(/\{\{input\.(\w+)\}\}/g)].map((m) => m[1]),
@@ -78,16 +118,36 @@ export function Templates({
             <article className="template-card" key={key}>
               <div className="row">
                 <Icon />
-                <h3>{t(title)}</h3>
-                <em className={key === "command" ? "danger" : "manual"}>
-                  {method}
+                <h3>{example ? t(example.title) : key}</h3>
+                <em className={plaintext ? "danger" : "manual"}>
+                  {example?.method ??
+                    (type === "http"
+                      ? method
+                      : type === "python"
+                        ? "Python"
+                        : "CLI")}
                 </em>
               </div>
-              <p>{t(description)}</p>
-              <code>{endpoint}</code>
+              <p>
+                {example ? (
+                  t(example.description)
+                ) : (
+                  <>
+                    {builtin ? t("Modified template") : t("Custom template")} ·{" "}
+                    {t("Action")} {action}
+                    {plaintext && (
+                      <strong className="danger">
+                        {" "}
+                        · {t("Plaintext access")}
+                      </strong>
+                    )}
+                  </>
+                )}
+              </p>
+              {target && <code>{target}</code>}
               <div className="meta template-fields">
                 <span>
-                  {t("Credential")} · <b>{credential}.token</b>
+                  {t("Credential")} · <b>{credential}</b>
                 </span>
                 {inputs.length > 0 && (
                   <span>
@@ -96,7 +156,19 @@ export function Templates({
                 )}
               </div>
               <div className="buttons">
-                {button(key, source)}
+                {button(action, source)}
+                <button disabled={busy} onClick={() => edit(key, item)}>
+                  {t("Edit")}
+                </button>
+                {custom && (
+                  <button
+                    className="danger"
+                    disabled={busy}
+                    onClick={() => remove(key, item)}
+                  >
+                    {builtin ? t("Restore original") : t("Delete")}
+                  </button>
+                )}
                 <details>
                   <summary>{t("View YAML")}</summary>
                   <pre>{source}</pre>
