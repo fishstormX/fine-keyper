@@ -312,5 +312,16 @@
   "add at least one system user": "Añade un usuario",
   "choose a unique name": "Elige un nombre único",
   "Manage users and roles in keyper ui → Settings → Access & approvals.": "Gestiona usuarios y roles en keyper ui → Ajustes → Acceso y aprobaciones.",
-  "Replace the Python code in this draft?": "¿Reemplazar el código Python del borrador?"
+  "Replace the Python code in this draft?": "¿Reemplazar el código Python del borrador?",
+  "Start in background / show URL / stop dashboard": "Iniciar en segundo plano / ver URL / detener el panel",
+  "Dashboard running": "Panel en ejecución",
+  "Dashboard stopped": "Panel detenido",
+  "cannot verify dashboard; check the original terminal": "No se pudo verificar el panel. Revisa la terminal de inicio",
+  "dashboard busy; finish active requests and try again": "Panel ocupado. Espera a que terminen las solicitudes y vuelve a intentarlo",
+  "use keyper ui start [--socket PATH], status or stop": "Usa keyper ui start [--socket PATH], status o stop",
+  "existing service has no dashboard controls; use its terminal": "El servicio actual no permite controlar el panel. Usa su terminal",
+  "dashboard already running with different socket settings": "El panel ya usa otra configuración de socket",
+  "dashboard still stopping; check keyper ui status": "El panel se está deteniendo. Comprueba keyper ui status",
+  "dashboard failed to start; run keyper ui for details": "No se pudo iniciar el panel. Ejecuta keyper ui para ver los detalles",
+  "dashboard startup timed out": "Se agotó el tiempo de inicio del panel"
 }

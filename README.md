@@ -80,6 +80,18 @@ On macOS and Windows, enter and confirm your password in one secure window. Use 
 
 Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Open the printed `http://127.0.0.1:…` address and sign in. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
 
+To keep the dashboard running after closing your terminal, use the following commands instead of the foreground `keyper ui`.
+
+```sh
+keyper ui start    # Start in the background and print the local URL
+keyper ui status   # Show the URL and PID again
+keyper ui stop     # Stop the dashboard and its optional peer socket
+```
+
+Repeated starts with the same socket settings return the existing address. Each command supports `--json`. Use `keyper ui start --socket PATH` for [cross-account access](docs/access.md#delegate-to-another-os-account). Stop ends the browser session. To suspend keyring-backed use as well, run `keyper lock` before stopping. If a request is active, finish it and try again. Use the original terminal to stop `keyper unlock` or an older service.
+
+**Dashboard guide.** **Templates** provides starter definitions. **Actions** lists all saved actions, including drafts and approved actions. **Pending actions** filters that list to unapproved drafts and proposals. Use `keyper approvals list` for the ticket queue, including individual runs and credential changes.
+
 ![Local dashboard showing four fictional credentials in light mode](docs/images/credentials.png)
 
 ### 3. Try an approved action

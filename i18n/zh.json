@@ -312,5 +312,16 @@
   "add at least one system user": "请至少添加一个系统用户",
   "choose a unique name": "请输入不重复的名称",
   "Manage users and roles in keyper ui → Settings → Access & approvals.": "在 keyper ui → 设置 → 权限与审批 中管理系统用户和模型角色。",
-  "Replace the Python code in this draft?": "替换草稿中的 Python 代码？"
+  "Replace the Python code in this draft?": "替换草稿中的 Python 代码？",
+  "Start in background / show URL / stop dashboard": "后台启动 / 查看地址 / 停止面板",
+  "Dashboard running": "管理面板运行中",
+  "Dashboard stopped": "管理面板已停止",
+  "cannot verify dashboard; check the original terminal": "无法确认面板身份，请检查启动时使用的终端",
+  "dashboard busy; finish active requests and try again": "面板正忙，请在当前请求处理完后重试",
+  "use keyper ui start [--socket PATH], status or stop": "请使用 keyper ui start [--socket PATH]、status 或 stop",
+  "existing service has no dashboard controls; use its terminal": "当前服务不支持面板控制，请在原终端操作",
+  "dashboard already running with different socket settings": "面板正在使用其他套接字配置，请先停止面板",
+  "dashboard still stopping; check keyper ui status": "面板正在停止，请用 keyper ui status 查看状态",
+  "dashboard failed to start; run keyper ui for details": "面板启动失败，请运行 keyper ui 查看详情",
+  "dashboard startup timed out": "管理面板启动超时"
 }

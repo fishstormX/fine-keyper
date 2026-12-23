@@ -154,9 +154,10 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 }
 
 type endpoint struct {
-	Addr, Token string
-	PID         int
-	SourceCheck bool
+	Addr, Token     string
+	Control, Socket string
+	PID             int
+	SourceCheck     bool
 }
 type serviceHost struct {
 	v       *Vault
@@ -164,6 +165,8 @@ type serviceHost struct {
 	mu      sync.Mutex
 	key     []byte
 	browser string
+	jobs    sync.RWMutex
+	stop    context.CancelFunc
 }
 
 func (h *serviceHost) active() []byte { h.mu.Lock(); defer h.mu.Unlock(); return bytes.Clone(h.key) }
@@ -306,6 +309,10 @@ func (h *serviceHost) handler() http.Handler {
 			http.Error(w, "forbidden", 403)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/_ui/") {
+			h.uiControl(w, r)
+			return
+		}
 		if r.URL.Path != "/api" {
 			static.ServeHTTP(w, r)
 			return
@@ -321,6 +328,11 @@ func (h *serviceHost) handler() http.Handler {
 			http.Error(w, "busy", 429)
 			return
 		}
+		if !h.jobs.TryRLock() {
+			http.Error(w, "stopping", http.StatusServiceUnavailable)
+			return
+		}
+		defer h.jobs.RUnlock()
 		var j Job
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 		if dec.Decode(&j) != nil {
@@ -373,17 +385,27 @@ func (v *Vault) serve(password string) error {
 	if e, ok := v.running(); ok {
 		return fmt.Errorf("Keyper already running at http://%s; sign in there or stop it first", e.Addr)
 	}
+	release := lockPrompt(v.serviceLock())
+	if release == nil {
+		return errUIBusy
+	}
+	defer release()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	defer l.Close()
 	h := &serviceHost{v: v, ep: endpoint{Addr: l.Addr().String(), Token: b64.EncodeToString(random(32)), PID: os.Getpid(), SourceCheck: true}}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 	if password != "" {
 		if _, err = h.unlock(password); err != nil {
 			return err
 		}
 	} else {
+		h.ep.Control = b64.EncodeToString(random(32))
+		h.ep.Socket = v.socket
+		h.stop = stop
 		h.key, _ = v.auto()
 	}
 	if v.socket != "" {
@@ -394,19 +416,27 @@ func (v *Vault) serve(password string) error {
 		defer listener.Close()
 		go h.peers(listener)
 	}
+	defer os.Remove(v.endpoint())
 	b, _ := json.Marshal(h.ep)
 	if err = os.WriteFile(v.endpoint(), b, 0600); err != nil {
 		return err
 	}
-	defer os.Remove(v.endpoint())
 	fmt.Printf("Fine Keyper · http://%s\n%s\n", h.ep.Addr, tr("Keep this terminal open. Ctrl+C stops the local service."))
 	srv := http.Server{Handler: h.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90*time.Second + promptLimit, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	go func() { <-ctx.Done(); _ = srv.Close() }()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		<-ctx.Done()
+		limit, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if srv.Shutdown(limit) != nil {
+			_ = srv.Close()
+		}
+	}()
 	if err := srv.Serve(l); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	<-stopped
 	return nil
 }
 func (v *Vault) local(j Job) (any, error) {

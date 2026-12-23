@@ -312,5 +312,16 @@
   "add at least one system user": "ユーザーを追加してください",
   "choose a unique name": "別の名前を指定してください",
   "Manage users and roles in keyper ui → Settings → Access & approvals.": "keyper ui → 設定 → アクセスと承認 でユーザーとロールを管理します。",
-  "Replace the Python code in this draft?": "下書きの Python コードを置き換えますか？"
+  "Replace the Python code in this draft?": "下書きの Python コードを置き換えますか？",
+  "Start in background / show URL / stop dashboard": "バックグラウンド起動 / URL 表示 / 管理画面停止",
+  "Dashboard running": "管理画面は起動中です",
+  "Dashboard stopped": "管理画面は停止しています",
+  "cannot verify dashboard; check the original terminal": "管理画面を確認できません。起動した端末を確認してください",
+  "dashboard busy; finish active requests and try again": "管理画面は処理中です。進行中の処理が終わってから再試行してください",
+  "use keyper ui start [--socket PATH], status or stop": "keyper ui start [--socket PATH]、status または stop を使用してください",
+  "existing service has no dashboard controls; use its terminal": "現在のサービスは管理画面の制御に対応していません。起動した端末を使用してください",
+  "dashboard already running with different socket settings": "管理画面は別のソケット設定で起動しています",
+  "dashboard still stopping; check keyper ui status": "管理画面を停止中です。keyper ui status で確認してください",
+  "dashboard failed to start; run keyper ui for details": "管理画面の起動に失敗しました。keyper ui で詳細を確認してください",
+  "dashboard startup timed out": "管理画面の起動がタイムアウトしました"
 }

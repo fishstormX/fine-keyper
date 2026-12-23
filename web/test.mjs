@@ -21,6 +21,26 @@ try {
     { env: { ...env, KEYPER_NEW_TEST_DIR: vault } },
   );
   execFileSync("go", ["build", "-o", bin, "."]);
+  const ui = (op) => JSON.parse(cli("ui", op, "--json"));
+  assert.deepEqual(ui("status"), { running: false });
+  try {
+    const started = ui("start");
+    assert.deepEqual(Object.keys(started).sort(), ["pid", "running", "url"]);
+    assert.equal(started.running, true);
+    assert.match(started.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.ok(started.pid > 0);
+    assert.deepEqual(ui("status"), started);
+    assert.deepEqual(ui("start"), started);
+    const page = await fetch(started.url);
+    assert.equal(page.status, 200);
+    await page.text();
+    assert.deepEqual(ui("stop"), { running: false });
+    assert.deepEqual(ui("status"), { running: false });
+    assert.equal(ui("start").running, true);
+  } finally {
+    ui("stop");
+  }
+  assert.deepEqual(ui("stop"), { running: false });
   service = spawn(bin, ["ui"], { env, stdio: ["ignore", "pipe", "inherit"] });
   const address = await Promise.race([
     once(service.stdout, "data").then(

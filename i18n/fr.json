@@ -312,5 +312,16 @@
   "add at least one system user": "Ajoutez un utilisateur",
   "choose a unique name": "Choisissez un nom unique",
   "Manage users and roles in keyper ui → Settings → Access & approvals.": "Gérez les utilisateurs et les rôles dans keyper ui → Paramètres → Accès et approbations.",
-  "Replace the Python code in this draft?": "Remplacer le code Python du brouillon ?"
+  "Replace the Python code in this draft?": "Remplacer le code Python du brouillon ?",
+  "Start in background / show URL / stop dashboard": "Démarrer en arrière-plan / afficher l’URL / arrêter le tableau de bord",
+  "Dashboard running": "Tableau de bord actif",
+  "Dashboard stopped": "Tableau de bord arrêté",
+  "cannot verify dashboard; check the original terminal": "Impossible de vérifier le tableau de bord. Consultez le terminal de démarrage",
+  "dashboard busy; finish active requests and try again": "Tableau de bord occupé. Réessayez après la fin des requêtes en cours",
+  "use keyper ui start [--socket PATH], status or stop": "Utilisez keyper ui start [--socket PATH], status ou stop",
+  "existing service has no dashboard controls; use its terminal": "Le service actuel ne permet pas de contrôler le tableau de bord. Utilisez son terminal",
+  "dashboard already running with different socket settings": "Le tableau de bord utilise déjà une autre configuration de socket",
+  "dashboard still stopping; check keyper ui status": "Arrêt en cours. Vérifiez avec keyper ui status",
+  "dashboard failed to start; run keyper ui for details": "Échec du démarrage. Lancez keyper ui pour plus de détails",
+  "dashboard startup timed out": "Délai de démarrage du tableau de bord dépassé"
 }

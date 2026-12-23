@@ -21,6 +21,7 @@ func usageText() string {
 	return `Fine Keyper • ` + tr("Local credentials and approved actions") + `
   keyper init [--manual]            ` + tr("Create a vault (--manual skips the OS keyring)") + `
   keyper ui | unlock [--socket PATH] | lock         ` + tr("Local dashboard / foreground unlock / lock") + `
+  keyper ui start [--socket PATH] | status | stop   ` + tr("Start in background / show URL / stop dashboard") + `
   keyper doctor | version           ` + tr("Inspect environment") + `
   keyper add NAME [--mode managed|manual] [--fields token,username]
                   [--group default] [--tags work,api] [--description TEXT]
@@ -76,6 +77,10 @@ func main() {
 	}
 	if data == nil {
 		data = map[string]bool{"ok": true}
+	}
+	if s, ok := data.(uiStatus); ok && !jsonMode {
+		fmt.Println(s.String())
+		return
 	}
 	if s, ok := data.(string); ok && !jsonMode {
 		fmt.Println(s)
@@ -236,7 +241,7 @@ func cli(a []string) (any, error) {
 	case "approvals":
 		return v.approvals(a[1:])
 	case "ui":
-		return nil, v.serve("")
+		return v.dashboard(a[1:], o)
 	case "unlock":
 		p, err := v.input("Vault password", false)
 		if err != nil {

@@ -19,6 +19,10 @@ type wireReply struct {
 // (Windows identifies the token attached to the last pipe message).
 func (h *serviceHost) servePeer(c net.Conn) {
 	defer c.Close()
+	if !h.jobs.TryRLock() {
+		return
+	}
+	defer h.jobs.RUnlock()
 	c.SetDeadline(time.Now().Add(80*time.Second + promptLimit))
 	var j Job
 	dec := json.NewDecoder(io.LimitReader(c, 2<<20))
