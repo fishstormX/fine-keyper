@@ -28,6 +28,7 @@ type RequestInfo struct {
 }
 
 type Inspection struct {
+	Item *Credential `json:"item,omitempty"`
 	RequestInfo
 	Review *Review           `json:"review,omitempty"`
 	Inputs map[string]string `json:"inputs,omitempty"`
@@ -80,6 +81,30 @@ func (s *State) snapshot(op, name string, j Job) (string, error) {
 	return hex.EncodeToString(digest[:]), nil
 }
 
+// Only metadata survives expiry. Do not retain proposed values, inputs or
+// executable payloads in the history. History never consumes live capacity.
+func (s *State) expire(now int64) {
+	changed := false
+	for id, t := range s.Tickets {
+		i := t.Info
+		if i.Expires > now {
+			continue
+		}
+		delete(s.Tickets, id)
+		if i.Status == "pending" || i.Status == "approved" && i.Op == "key.use" {
+			i.Status = "expired"
+			s.Expired = append(s.Expired, i)
+			changed = true
+		}
+	}
+	if changed {
+		sort.Slice(s.Expired, func(i, j int) bool { return s.Expired[i].Expires > s.Expired[j].Expires })
+		if len(s.Expired) > 128 {
+			s.Expired = s.Expired[:128]
+		}
+	}
+}
+
 func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
 	fp, err := s.snapshot(op, j.Name, j)
 	if err != nil {
@@ -89,11 +114,8 @@ func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
 	if s.Tickets == nil {
 		s.Tickets = map[string]Ticket{}
 	}
-	for id, t := range s.Tickets {
-		if t.Info.Expires <= now {
-			delete(s.Tickets, id)
-			continue
-		}
+	s.expire(now)
+	for _, t := range s.Tickets {
 		if op == "action.add" && t.Info.Op == op && t.Info.Name == j.Name && t.Info.Status == "pending" && t.Info.Snapshot == fp {
 			return t.Info, nil
 		}
@@ -128,6 +150,7 @@ func (s *State) inspect(t Ticket) (Inspection, error) {
 			out.Inputs = t.Payload.Values
 		}
 	case "key.add", "key.update":
+		out.Item = &t.Payload.Item
 		for k := range t.Payload.Values {
 			out.Fields = append(out.Fields, k)
 		}
@@ -204,10 +227,26 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 	return s.finish(t, "approved", who), nil
 }
 
+func (s *State) activeRequests(now int64) []RequestInfo {
+	items := []RequestInfo{}
+	for _, t := range s.Tickets {
+		if t.Info.Expires > now && t.Info.Status == "pending" {
+			items = append(items, t.Info)
+		}
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Expires < items[j].Expires })
+	return items
+}
+
 func (s *State) approvalRead(j Job, a Actor, reviewer bool) (any, error) {
 	t, ok := s.Tickets[j.Ticket]
 	now := time.Now().Unix()
 	if j.Op == "approval.status" {
+		for _, info := range s.Expired {
+			if info.ID == j.Ticket && info.Actor == a {
+				return info, nil
+			}
+		}
 		if !ok || t.Info.Actor != a || t.Info.Expires <= now {
 			return nil, stale
 		}
@@ -217,14 +256,7 @@ func (s *State) approvalRead(j Job, a Actor, reviewer bool) (any, error) {
 		return nil, forbidden
 	}
 	if j.Op == "approval.list" {
-		items := []RequestInfo{}
-		for _, t := range s.Tickets {
-			if t.Info.Expires > now && t.Info.Status == "pending" {
-				items = append(items, t.Info)
-			}
-		}
-		sort.Slice(items, func(i, j int) bool { return items[i].Expires < items[j].Expires })
-		return items, nil
+		return s.activeRequests(now), nil
 	}
 	if !ok || j.Op != "approval.show" {
 		return nil, stale

@@ -29,9 +29,10 @@ type Account struct {
 	Reviewer    bool     `yaml:"reviewer" json:"reviewer,omitempty"`
 }
 type Access struct {
-	Users map[string]Account `yaml:"users" json:"users"`
-	Roles map[string]Grants  `yaml:"roles" json:"roles,omitempty"`
-	IDs   map[string]string  `yaml:"-" json:"ids"`
+	Default *Grants            `yaml:"default,omitempty" json:"default,omitempty"`
+	Users   map[string]Account `yaml:"users,omitempty" json:"users,omitempty"`
+	Roles   map[string]Grants  `yaml:"roles" json:"roles,omitempty"`
+	IDs     map[string]string  `yaml:"-" json:"ids"`
 }
 type Actor struct {
 	ID   string `json:"id"`
@@ -57,15 +58,15 @@ func parseAccess(src string) (*Access, error) {
 	var c Access
 	d := yaml.NewDecoder(strings.NewReader(src))
 	d.KnownFields(true)
-	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || len(c.Users) == 0 {
-		return nil, errors.New("invalid access YAML: specify users and optional roles")
+	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF || (c.Default == nil && len(c.Users) == 0) {
+		return nil, errors.New("invalid access YAML: specify default and optional roles")
 	}
 	return resolveAccess(c)
 }
 
 // The OS, never a submitted id map, determines which principal a name binds to.
 func resolveAccess(c Access) (*Access, error) {
-	if len(c.Users) == 0 {
+	if c.Default == nil && len(c.Users) == 0 {
 		return nil, errors.New("add at least one system user")
 	}
 	check := func(g Grants) error {
@@ -85,6 +86,21 @@ func resolveAccess(c Access) (*Access, error) {
 		}
 	}
 	c.IDs = map[string]string{}
+	if c.Default != nil {
+		if len(c.Users) > 0 {
+			return nil, errors.New("cannot combine default with legacy users")
+		}
+		if err := check(*c.Default); err != nil {
+			return nil, err
+		}
+		// Explicit role selection never grants access across OS accounts.
+		id := localActor("").ID
+		if id == "" {
+			return nil, forbidden
+		}
+		c.IDs[id] = "self"
+		return &c, nil
+	}
 	for name, account := range c.Users {
 		if err := check(account.Permissions); err != nil {
 			return nil, err
@@ -115,8 +131,8 @@ func resolveAccess(c Access) (*Access, error) {
 	return &c, nil
 }
 
-// A role is a public selection within one OS account's ceiling. Unknown
-// subjects, missing grants and invalid selections always fail closed.
+// Resolve exactly one role. Preserve the old account ceiling only for
+// unconverted users-based configurations, including delegated reviewers.
 func (s *State) rights(a Actor) (Rights, error) {
 	r := Rights{Actor: a, Configured: s.Access != nil, Permissions: Grants{"key.read": deny}}
 	if a.ID == "" {
@@ -138,8 +154,22 @@ func (s *State) rights(a Actor) (Rights, error) {
 	if !ok {
 		return r, forbidden
 	}
-	u := s.Access.Users[name]
 	r.User = name
+	if s.Access.Default != nil {
+		grants := *s.Access.Default
+		if a.Role != "" {
+			var found bool
+			grants, found = s.Access.Roles[a.Role]
+			if !found {
+				return r, forbidden
+			}
+		}
+		for op, mode := range grants {
+			r.Permissions[op] = mode
+		}
+		return r, nil
+	}
+	u := s.Access.Users[name]
 	if a.Role == "" && u.RequireRole {
 		return r, errors.New("permission denied: assigned --role required")
 	}

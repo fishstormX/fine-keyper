@@ -32,6 +32,8 @@ var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
 var b64 = base64.RawURLEncoding
 
 type Vault struct {
+	uiPort       int
+	noOpen       bool
 	dialog       dialogFunc
 	purpose      string
 	role, socket string
@@ -76,6 +78,8 @@ type Record struct {
 	Name      string `json:"name"`
 }
 type State struct {
+	UIVerify     bool
+	Expired      []RequestInfo
 	Access       *Access
 	Tickets      map[string]Ticket
 	InboxThrough int64
@@ -86,6 +90,8 @@ type State struct {
 	Audit        []Record
 }
 type Catalog struct {
+	UIVerify bool               `json:"uiVerify,omitempty"`
+	Requests []RequestInfo      `json:"requests,omitempty"`
 	Items    []Credential       `json:"credentials"`
 	Groups   []string           `json:"groups"`
 	Actions  map[string]Binding `json:"actions"`
@@ -299,6 +305,9 @@ func (v *Vault) read(key []byte) (State, int, error) {
 	}
 	defer clear(raw)
 	err = json.Unmarshal(raw, &s)
+	if err == nil {
+		s.expire(time.Now().Unix())
+	}
 	return s, rev, err
 }
 func (v *Vault) change(key []byte, fn func(*State) error) error {

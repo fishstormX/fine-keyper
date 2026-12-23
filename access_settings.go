@@ -10,11 +10,12 @@ import (
 )
 
 type accessView struct {
-	Access  *Access `json:"access"`
-	Version string  `json:"version"`
-	Current string  `json:"current"`
-	Pending int     `json:"pending"`
-	Revoked int     `json:"revoked"`
+	Suggested *Access `json:"suggested,omitempty"`
+	Access    *Access `json:"access"`
+	Version   string  `json:"version"`
+	Current   string  `json:"current"`
+	Pending   int     `json:"pending"`
+	Revoked   int     `json:"revoked"`
 }
 
 func accessVersion(c *Access) string {
@@ -26,6 +27,25 @@ func (s *State) accessView() accessView {
 	view := accessView{Access: s.Access, Version: accessVersion(s.Access)}
 	if u, err := user.Current(); err == nil {
 		view.Current = u.Username
+	}
+	if s.Access != nil && s.Access.Default == nil {
+		// Convert only the local caller's effective grants. Never turn
+		// another account's permissions or reviewer authority into a role.
+		grants := func(role string) Grants {
+			g := Grants{}
+			if r, err := s.rights(localActor(role)); err == nil {
+				for _, op := range operations {
+					g[op] = r.Permissions[op]
+				}
+			}
+			return g
+		}
+		g := grants("")
+		view.Suggested = &Access{Default: &g, Roles: map[string]Grants{}}
+		u := s.Access.Users[s.Access.IDs[localActor("").ID]]
+		for _, role := range u.Roles {
+			view.Suggested.Roles[role] = grants(role)
+		}
 	}
 	now := time.Now().Unix()
 	for _, t := range s.Tickets {
@@ -85,7 +105,7 @@ func (h *serviceHost) accessSettings(j Job, key []byte, auth string) (any, error
 	if next != nil && j.Digest != accessVersion(next) {
 		return nil, accessChanged
 	}
-	keys, err := h.v.auth(j.Password)
+	keys, err := h.browserKeys(j.Password, auth)
 	if err != nil {
 		return nil, err
 	}

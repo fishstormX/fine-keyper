@@ -97,8 +97,12 @@ func (v *Vault) drain(key []byte) error {
 				s.auditAction("action.request.rejected", a.Name, "", pending(a, src).Digest)
 				continue
 			}
+			_, existed := s.Actions[a.Name]
 			if d, err := s.request(a, src, false); err != nil {
 				s.auditAction("action.request.rejected", a.Name, "", d.Digest)
+			} else if !existed {
+				// No authenticated request to expire. Keep it as an owner draft.
+				s.Actions[a.Name] = Binding{Source: src}
 			}
 		}
 		return rows.Err()

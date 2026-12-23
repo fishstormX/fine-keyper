@@ -26,6 +26,7 @@ import (
 var files embed.FS
 
 type Job struct {
+	Verify        *bool   `json:"verify,omitempty"`
 	Access        *Access `json:"access,omitempty"`
 	Script        *string `json:"script,omitempty"`
 	NoPopup       bool    `json:"noPopup,omitempty"`
@@ -125,6 +126,10 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return r, nil
 		case "list":
 			c := s.catalog(v.system)
+			if owner {
+				c.UIVerify = s.UIVerify
+				c.Requests = append(s.activeRequests(time.Now().Unix()), s.Expired...)
+			}
 			if r.Configured && !owner && !r.Reviewer {
 				c.Policies = nil
 				c.Audit = nil
@@ -165,12 +170,18 @@ type serviceHost struct {
 	mu      sync.Mutex
 	key     []byte
 	browser string
+	session sync.RWMutex
+	manual  []byte
+	verify  bool
 	jobs    sync.RWMutex
 	stop    context.CancelFunc
 }
 
 func (h *serviceHost) active() []byte { h.mu.Lock(); defer h.mu.Unlock(); return bytes.Clone(h.key) }
 func (h *serviceHost) unlock(password string) (string, error) {
+	return h.establish(password, true)
+}
+func (h *serviceHost) establish(password string, browser bool) (string, error) {
 	keys, err := h.v.auth(password)
 	if err != nil {
 		return "", err
@@ -179,21 +190,39 @@ func (h *serviceHost) unlock(password string) (string, error) {
 	if err = h.v.drain(keys[:32]); err != nil {
 		return "", err
 	}
+	h.session.Lock()
+	defer h.session.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	s, _, err := h.v.read(keys[:32])
+	if err != nil {
+		return "", err
+	}
 	if _, err = h.v.db.Exec("UPDATE vault SET locked=0"); err != nil {
 		return "", err
 	}
 	clear(h.key)
 	h.key = bytes.Clone(keys[:32])
-	h.browser = b64.EncodeToString(random(32))
+	clear(h.manual)
+	h.manual = nil
+	h.verify = s.UIVerify
+	h.browser = ""
+	if browser {
+		h.browser = b64.EncodeToString(random(32))
+		if !h.verify {
+			h.manual = bytes.Clone(keys[32:])
+		}
+	}
 	return h.browser, nil
 }
 func (h *serviceHost) lock() error {
+	// Lock immediately even if an earlier request is waiting on an upstream.
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	clear(h.key)
 	h.key = nil
+	clear(h.manual)
+	h.manual = nil
 	h.browser = ""
 	_, err := h.v.db.Exec("UPDATE vault SET locked=1")
 	return err
@@ -229,14 +258,61 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 		}
 		return nil, errors.New("management requires local sign-in")
 	}
-	if j.Op == "action.request" || j.Op == "run" || j.Op == "ready" || j.Op == "list" || j.Op == "review" {
-		return h.v.useAs(j, key, localActor(""), true)
+	if j.Role != "" {
+		return nil, forbidden
 	}
-	if strings.HasPrefix(j.Op, "access.") {
-		return h.accessSettings(j, key, auth)
+	if j.Op == "ui.verification" {
+		h.session.Lock()
+		defer h.session.Unlock()
+		return h.setVerification(j, auth)
 	}
-	if j.Op == "action.parts" {
+	h.session.RLock()
+	defer h.session.RUnlock()
+	h.mu.Lock()
+	valid, verify := equal(h.browser, auth), h.verify
+	h.mu.Unlock()
+	if !valid {
+		return nil, locked
+	}
+	switch j.Op {
+	case "approval.show":
+		s, _, err := h.v.read(key)
+		if err != nil {
+			return nil, err
+		}
+		return s.approvalRead(j, localActor(""), true)
+	case "action.parts":
 		return splitAction(j.Source), nil
+	case "templates":
+		return templates(), nil
+	case "list", "review", "ready":
+		return h.v.useAs(j, key, localActor(""), true)
+	case "access.show", "access.preview", "access.apply", "access.reset":
+		return h.accessSettings(j, key, auth)
+	case "add", "update", "group", "delete", "enable", "disable", "get", "action.disable", "action.delete":
+		keys, err := h.browserKeys(j.Password, auth)
+		if err != nil {
+			return nil, err
+		}
+		defer clear(keys)
+		return h.v.admin(j, keys)
+	case "run", "action.request", "approval.approve", "approval.reject", "action.approve", "action.save":
+		if verify {
+			keys, err := h.browserKeys(j.Password, auth)
+			if err != nil {
+				return nil, err
+			}
+			clear(keys)
+		}
+	default:
+		return nil, forbidden
+	}
+	j.Password = ""
+	if j.Op == "approval.approve" || j.Op == "approval.reject" {
+		return h.decideBrowser(j, key)
+	}
+	if j.Op == "action.request" || j.Op == "run" {
+		return h.v.useAs(j, key, localActor(""), true)
 	}
 	// Never grant this capability to the on-disk CLI session token.
 	if j.Op == "action.save" || j.Op == "action.approve" {
@@ -261,28 +337,14 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 					return err
 				}
 				if a.Type != "http" || a.plaintext() {
-					return errors.New("code approval requires a terminal: keyper action approve NAME (add --allow-plaintext for inject)")
+					return terminalApproval
 				}
 			}
 			return s.action(j)
 		})
 		return map[string]bool{"ok": err == nil}, err
 	}
-	if j.Op == "action.import" {
-		return nil, errors.New("combined import requires the owner CLI")
-	}
-	if j.Op == "policy.add" || j.Op == "policy.disable" {
-		return nil, errors.New("manage policies in the owner terminal")
-	}
-	if j.Op == "templates" {
-		return templates(), nil
-	}
-	keys, err := h.v.auth(j.Password)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(keys)
-	return h.v.admin(j, keys)
+	return nil, forbidden
 }
 func templates() map[string]string {
 	out := map[string]string{}
@@ -390,7 +452,11 @@ func (v *Vault) serve(password string) error {
 		return errUIBusy
 	}
 	defer release()
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	addr := "127.0.0.1:0"
+	if password == "" {
+		addr = v.dashboardAddr()
+	}
+	l, err := net.Listen("tcp4", addr)
 	if err != nil {
 		return err
 	}
@@ -399,7 +465,7 @@ func (v *Vault) serve(password string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if password != "" {
-		if _, err = h.unlock(password); err != nil {
+		if _, err = h.establish(password, false); err != nil {
 			return err
 		}
 	} else {
@@ -422,6 +488,9 @@ func (v *Vault) serve(password string) error {
 		return err
 	}
 	fmt.Printf("Fine Keyper · http://%s\n%s\n", h.ep.Addr, tr("Keep this terminal open. Ctrl+C stops the local service."))
+	if password == "" {
+		go v.openDashboard()
+	}
 	srv := http.Server{Handler: h.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 90*time.Second + promptLimit, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 	stopped := make(chan struct{})
 	go func() {

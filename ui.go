@@ -3,10 +3,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"time"
 )
 
@@ -37,13 +40,42 @@ func (v *Vault) serviceIdle() bool {
 var errUIControl = errors.New("cannot verify dashboard; check the original terminal")
 var errUIBusy = errors.New("dashboard busy; finish active requests and try again")
 
+const dashboardPort = 17861
+
 func (v *Vault) dashboard(args []string, opts clientOptions) (any, error) {
-	if len(args) == 0 {
-		return nil, v.serve("")
+	usage := errors.New("use keyper ui [start] [--port N] [--no-open] [--socket PATH], status or stop")
+	op := ""
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--port":
+			i++
+			port, err := strconv.Atoi(arg(args, i))
+			if err != nil || port < 1 || port > 65535 || v.uiPort != 0 {
+				return nil, usage
+			}
+			v.uiPort = port
+		case "--no-open":
+			v.noOpen = true
+		case "start", "stop", "status":
+			if op != "" {
+				return nil, usage
+			}
+			op = args[i]
+		default:
+			return nil, usage
+		}
 	}
-	op := args[0]
-	if len(args) != 1 || (op != "start" && op != "stop" && op != "status") || (v.socket != "" && op != "start") || opts.wait != 0 {
-		return nil, errors.New("use keyper ui start [--socket PATH], status or stop")
+	if opts.wait != 0 || (op == "status" || op == "stop") && (v.uiPort != 0 || v.socket != "" || v.noOpen) {
+		return nil, usage
+	}
+	if v.uiPort == 0 && (op == "" || op == "start") {
+		v.uiPort = dashboardPort
+	}
+	if op == "" {
+		if _, ok := v.running(); !ok {
+			return nil, v.serve("")
+		}
+		op = "start"
 	}
 	e, running := v.running()
 	if !running {
@@ -67,12 +99,15 @@ func (v *Vault) dashboard(args []string, opts clientOptions) (any, error) {
 	if v.serviceIdle() {
 		return nil, errUIControl
 	}
-	if op == "start" && v.socket != e.Socket {
-		return nil, errors.New("dashboard already running with different socket settings")
+	if op == "start" && (v.socket != e.Socket || e.Addr != v.dashboardAddr()) {
+		return nil, errors.New("dashboard already running with different port or socket settings")
 	}
 	if op != "stop" {
 		if err := controlUI(e, "status"); err != nil {
 			return nil, err
+		}
+		if op == "start" {
+			v.openDashboard()
 		}
 		return uiStatus{Running: true, URL: "http://" + e.Addr, PID: e.PID}, nil
 	}
@@ -139,11 +174,18 @@ func (h *serviceHost) uiControl(w http.ResponseWriter, r *http.Request) {
 }
 
 func (v *Vault) startUI(opts clientOptions) (endpoint, error) {
+	// Detect a conflicting listener before detaching, so the caller gets
+	// a useful error and no browser opens on an unrelated service.
+	probe, err := net.Listen("tcp4", v.dashboardAddr())
+	if err != nil {
+		return endpoint{}, errors.New("dashboard port unavailable; choose another with --port")
+	}
+	probe.Close()
 	bin, err := os.Executable()
 	if err != nil {
 		return endpoint{}, err
 	}
-	args := []string{"ui"}
+	args := []string{"ui", "--port", strconv.Itoa(v.uiPort), "--no-open"}
 	if v.socket != "" {
 		args = append(args, "--socket", v.socket)
 	}
@@ -177,5 +219,32 @@ func (v *Vault) startUI(opts clientOptions) (endpoint, error) {
 				return e, nil
 			}
 		}
+	}
+}
+
+func (v *Vault) dashboardAddr() string {
+	port := v.uiPort
+	if port == 0 {
+		port = dashboardPort
+	}
+	return "127.0.0.1:" + strconv.Itoa(port)
+}
+
+// Use an absolute system opener with a locally constructed URL. Only the
+// launcher opens the browser, never the detached child or keyper unlock.
+func (v *Vault) openDashboard() {
+	if v.noOpen || remoteSession() {
+		return
+	}
+	if runtime.GOOS == "linux" {
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+			return
+		}
+	} else if !desktopAvailable() {
+		return
+	}
+	url := "http://" + v.dashboardAddr()
+	if cmd := openURLCommand(url); cmd != nil && cmd.Start() == nil {
+		go cmd.Wait()
 	}
 }

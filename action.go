@@ -210,15 +210,28 @@ func (s *State) action(j Job) error {
 		}
 		return nil
 	case "action.approve":
-		if err := s.approve(j); err != nil {
-			return err
+		if !b.Requested {
+			return s.approve(j)
 		}
+		// Resolving a proposal by name must obey the same expiry and
+		// revision checks as deciding its ticket directly.
+		now := time.Now().Unix()
 		for _, t := range s.Tickets {
-			if t.Info.Op == "action.add" && t.Info.Name == j.Name && t.Info.Status == "pending" && t.Info.Expires > time.Now().Unix() {
-				s.finish(t, "approved", "owner")
+			i := t.Info
+			if i.Op != "action.add" || i.Name != j.Name || i.Status != "pending" || i.Expires <= now {
+				continue
 			}
+			fp, err := s.snapshot(i.Op, i.Name, t.Payload)
+			if err != nil || fp != i.Snapshot {
+				continue
+			}
+			if err = s.approve(j); err != nil {
+				return err
+			}
+			s.finish(t, "approved", "owner")
+			return nil
 		}
-		return nil
+		return stale
 	case "action.disable":
 		if !ok {
 			return errAction

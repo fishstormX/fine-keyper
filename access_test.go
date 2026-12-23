@@ -244,7 +244,11 @@ func TestAuthenticatedPeer(t *testing.T) {
 		s.Tickets[req.Ticket] = ticket
 		return nil
 	}))
-	if _, err = socketCall(path, Job{Op: "approval.status", Role: "codex", Ticket: req.Ticket}); err == nil {
-		t.Fatal("expired request available")
+	x, err := socketCall(path, Job{Op: "approval.status", Role: "codex", Ticket: req.Ticket})
+	must(t, err)
+	expired, err := decodeAs[RequestInfo](x)
+	must(t, err)
+	if expired.Status != "expired" {
+		t.Fatal("expiry not surfaced")
 	}
 }

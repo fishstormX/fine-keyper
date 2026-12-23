@@ -21,7 +21,8 @@ func usageText() string {
 	return `Fine Keyper • ` + tr("Local credentials and approved actions") + `
   keyper init [--manual]            ` + tr("Create a vault (--manual skips the OS keyring)") + `
   keyper ui | unlock [--socket PATH] | lock         ` + tr("Local dashboard / foreground unlock / lock") + `
-  keyper ui start [--socket PATH] | status | stop   ` + tr("Start in background / show URL / stop dashboard") + `
+  keyper ui [start] [--port N] [--no-open] [--socket PATH]
+  keyper ui status | stop   ` + tr("Start in background / show URL / stop dashboard") + `
   keyper doctor | version           ` + tr("Inspect environment") + `
   keyper add NAME [--mode managed|manual] [--fields token,username]
                   [--group default] [--tags work,api] [--description TEXT]
@@ -46,6 +47,7 @@ func usageText() string {
   keyper skill install|status|uninstall [--all | --agent NAME]
 ` + strings.Join([]string{
 		tr("Use --owner with the vault password for local management. Delegated reviewers use approvals list --reviewer."),
+		tr("The dashboard opens at http://127.0.0.1:17861 by default. Use --no-open to skip the browser."),
 		tr("Manage users and roles in keyper ui → Settings → Access & approvals."),
 		tr("Select a role with --role NAME and an OS-authenticated service with --socket PATH."),
 		tr("Use --wait [--timeout SECONDS] to wait for approval. Resume a run with --ticket ID."),
