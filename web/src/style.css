@@ -512,3 +512,102 @@ label.language-picker {
     font-size: 12px;
   }
 }
+
+.page-intro {
+  margin: 0 0 20px;
+  max-width: 85ch;
+}
+.template-card {
+  min-width: 0;
+}
+.template-card .row,
+.ticket .row {
+  flex-wrap: wrap;
+}
+.template-card .row svg,
+.ticket .row svg,
+.verification svg {
+  color: var(--accent);
+}
+.template-card code {
+  font-size: 12px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.template-card details {
+  margin-left: auto;
+  font-size: 13px;
+}
+.template-card details[open] {
+  width: 100%;
+  padding: 6px;
+}
+.template-card summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.template-card em.danger {
+  background: var(--warn);
+}
+.template-card .danger,
+.ticket .danger {
+  color: var(--bad);
+}
+.ticket-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 16px;
+  flex-wrap: wrap;
+}
+.ticket-tabs button {
+  border-color: transparent;
+  color: var(--muted);
+  background: transparent;
+}
+.ticket-tabs button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--soft);
+}
+.ticket code {
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+section > .verification {
+  margin: 0 0 18px;
+  gap: 8px;
+}
+.verification button[role="switch"] {
+  padding: 3px;
+  border: 0;
+  width: 44px;
+  height: 25px;
+  background: var(--muted);
+  border-radius: 18px;
+  flex: none;
+  justify-content: flex-start;
+}
+.verification button[role="switch"] span {
+  display: block;
+  background: white;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+}
+.verification button[aria-checked="true"] {
+  background: var(--accent);
+}
+.verification button[aria-checked="true"] span {
+  transform: translateX(19px);
+}
+.verification + .access .warning {
+  margin: 10px;
+}
+
+.template-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}

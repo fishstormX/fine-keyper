@@ -2,6 +2,7 @@ import { chromium } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { once } from "node:events";
 import assert from "node:assert/strict";
@@ -21,13 +22,20 @@ try {
     { env: { ...env, KEYPER_NEW_TEST_DIR: vault } },
   );
   execFileSync("go", ["build", "-o", bin, "."]);
-  const ui = (op) => JSON.parse(cli("ui", op, "--json"));
+  const probe = createServer();
+  probe.listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const port = String(probe.address().port);
+  probe.close();
+  const launch = ["--no-open", "--port", port];
+  const ui = (op) =>
+    JSON.parse(cli("ui", op, ...(op === "start" ? launch : []), "--json"));
   assert.deepEqual(ui("status"), { running: false });
   try {
     const started = ui("start");
     assert.deepEqual(Object.keys(started).sort(), ["pid", "running", "url"]);
     assert.equal(started.running, true);
-    assert.match(started.url, /^http:\/\/127\.0\.0\.1:\d+$/);
+    assert.equal(started.url, "http://127.0.0.1:" + port);
     assert.ok(started.pid > 0);
     assert.deepEqual(ui("status"), started);
     assert.deepEqual(ui("start"), started);
@@ -41,7 +49,10 @@ try {
     ui("stop");
   }
   assert.deepEqual(ui("stop"), { running: false });
-  service = spawn(bin, ["ui"], { env, stdio: ["ignore", "pipe", "inherit"] });
+  service = spawn(bin, ["ui", ...launch], {
+    env,
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   const address = await Promise.race([
     once(service.stdout, "data").then(
       ([x]) => x.toString().match(/http:\/\/127\.0\.0\.1:\d+/)[0],
@@ -116,6 +127,10 @@ try {
   await click("Unlock");
   await button("Add credential").first().waitFor();
   assert.equal(isLocked(), false);
+  const sessionClick = async (name) => {
+    assert.equal(await dialog.locator("[name=password]").count(), 0);
+    await dialog.getByRole("button", { name, exact: true }).click();
+  };
   const add = async (name, mode, desc, tags) => {
     await click("Add credential");
     await field("name", name);
@@ -123,7 +138,7 @@ try {
     await field("description", desc);
     await field("tags", tags);
     await field("value0", fake);
-    await confirm("Add credential");
+    await sessionClick("Add credential");
     await dialog.waitFor({ state: "hidden" });
   };
   await add(
@@ -163,19 +178,19 @@ try {
     await page.screenshot({ path: "docs/images/credentials.png" });
   }
   await click("Reveal");
-  await confirm("Reveal manual credential");
+  await sessionClick("Reveal manual credential");
   await page.getByText(fake, { exact: false }).waitFor();
   await click("Close");
-  const sessionClick = async (name) => {
-    assert.equal(await dialog.locator("[name=password]").count(), 0);
-    await dialog.getByRole("button", { name, exact: true }).click();
-  };
   const tab = async (name) =>
     page
       .locator("nav button")
       .filter({ hasText: new RegExp("^" + name) })
       .click();
   await tab("Templates");
+  await page.getByText("GitHub profile").waitFor();
+  assert.equal(await page.locator(".template-card").count(), 6);
+  await page.locator(".template-card").first().locator("summary").click();
+  await page.locator(".template-card pre").first().waitFor();
   await page
     .locator("article")
     .filter({ hasText: "api.github.com" })
@@ -184,10 +199,10 @@ try {
     .click();
   await sessionClick("Save action draft");
   await dialog.waitFor({ state: "hidden" });
-  await tab("Pending actions");
+  await tab("Actions");
   await click("Review");
   await sessionClick("Review and approve");
-  await page.getByText("No actions awaiting review.").waitFor();
+  await dialog.waitFor({ state: "hidden" });
   await tab("Actions");
   await page.getByText("Approved", { exact: true }).waitFor();
   assert.equal(
@@ -207,11 +222,11 @@ try {
   );
   await sessionClick("Save action draft");
   await dialog.waitFor({ state: "hidden" });
-  await tab("Pending actions");
+  await tab("Actions");
   await click("Review");
   assert.equal(await dialog.locator("pre").textContent(), source);
   await sessionClick("Review and approve");
-  await page.getByText("No actions awaiting review.").waitFor();
+  await dialog.waitFor({ state: "hidden" });
   assert.equal(
     JSON.parse(cli("action", "list", "--json"))["demo.yaml"].approved,
     true,
@@ -221,6 +236,7 @@ try {
     cli("action", "request", file, "--json", "--terminal"),
   );
   assert.equal(proposal.status, "pending");
+  await tab("Pending approvals");
   await click("Refresh");
   await click("Review");
   await sessionClick("Review and approve");
@@ -305,41 +321,42 @@ try {
       .locator(`[data-operation="${op}"] [data-mode="${level}"]`)
       .first()
       .click();
-  await grant("key.delete", "ask");
-  await grant("action.add", "allow");
-  const includeRoot = process.platform !== "win32" && process.getuid() !== 0;
-  if (includeRoot) {
-    await addSubject("Add user", "root");
-    await grant("action.add", "ask");
-    await grant("key.use", "allow");
-    await page.getByLabel("Reviewer", { exact: true }).check();
-  }
+  const verify = page.getByRole("switch");
+  assert.equal(await verify.getAttribute("aria-checked"), "false");
+  await verify.click();
+  await field("password", "invalid-test-value");
+  await click("Turn on password checks");
+  await dialog.getByRole("alert").waitFor();
+  await confirm("Turn on password checks");
+  await page.locator('[role="switch"][aria-checked="true"]').waitFor();
+  await tab("Credentials");
+  await click("Reveal");
+  await confirm("Reveal manual credential");
+  await page.getByText(fake, { exact: false }).waitFor();
+  await click("Close");
+  await tab("Settings");
+  await page.getByText("Default access", { exact: true }).waitFor();
+  await grant("key.delete", "deny");
+  await grant("key.use", "deny");
   await addSubject("Add role", "codex");
-  await page
-    .locator(".assignments")
-    .getByRole("button", { name: "self" })
-    .click();
   await grant("action.add", "ask");
   await grant("key.use", "ask");
-  await grant("key.delete", "allow");
-  assert.equal(
-    await page
-      .locator("[data-operation='key.delete'] .actual")
-      .getAttribute("data-mode"),
-    "ask",
-  );
-  await page.locator(".subject").filter({ hasText: "self" }).click();
-  await page.getByLabel("Require a role", { exact: true }).check();
+  await grant("key.delete", "ask");
   await click("Review changes");
   await dialog.getByText("Apply permissions").waitFor();
-  if (includeRoot)
-    await dialog.getByText("root · 0", { exact: true }).waitFor();
   await field("password", "invalid-test-value");
   await click("Apply permissions");
   await dialog.getByRole("alert").waitFor();
   assert.equal(JSON.parse(cli("permissions", "--json")).configured, false);
   await confirm("Apply permissions");
   await page.getByText("Access settings saved").waitFor();
+  assert.equal(
+    JSON.parse(cli("permissions", "--json")).permissions["key.use"],
+    "deny",
+  );
+  await verify.click();
+  await confirm("Turn off password checks");
+  await page.locator('[role="switch"][aria-checked="false"]').waitFor();
   const permissions = JSON.parse(
     cli("--role", "codex", "permissions", "--json"),
   ).permissions;
@@ -352,6 +369,30 @@ try {
   );
   assert.equal(deletion.status, "pending");
   assert.ok(deletion.ticket);
+  await tab("Pending approvals");
+  await page.locator(".ticket").filter({ hasText: "cloud-staging" }).waitFor();
+  await click("Review");
+  await dialog.getByText("Approval applies this change immediately.").waitFor();
+  await click("Close");
+  await click("Reject");
+  await sessionClick("Reject");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(
+    JSON.parse(
+      cli("--role", "codex", "approvals", "status", deletion.ticket, "--json"),
+    ).status,
+    "rejected",
+  );
+  const retry = JSON.parse(
+    cli("--role", "codex", "delete", "cloud-staging", "--terminal", "--json"),
+  );
+  await click("Refresh");
+  await page.getByText(retry.ticket, { exact: false }).waitFor();
+  await page.clock.setFixedTime(new Date(Date.now() + 901000));
+  await page.getByRole("button", { name: "Expired · 1" }).click();
+  await page.locator(".ticket").filter({ hasText: retry.ticket }).waitFor();
+  assert.equal(await page.locator(".ticket button").count(), 0);
+  await page.clock.setFixedTime(new Date());
   await tab("Credentials");
   await tab("Settings");
   await page.getByText("Configured", { exact: true }).waitFor();
@@ -383,7 +424,7 @@ try {
   await page.locator("header .language-picker select").selectOption("zh");
   await click("主题");
   await click("恢复默认");
-  await confirm("恢复默认");
+  await sessionClick("恢复默认");
   await page.getByText("默认权限", { exact: true }).waitFor();
   assert.equal(JSON.parse(cli("permissions", "--json")).configured, false);
   assert(

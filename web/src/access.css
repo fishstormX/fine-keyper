@@ -8,10 +8,6 @@
 .access-row,
 .access h2,
 .subject-list-title,
-.user-flags label,
-.assignments,
-.preview-as,
-.preview-as label,
 .fixed-rule,
 .access-footer p[role="status"] {
   display: flex;
@@ -21,8 +17,7 @@
 }
 .access-top,
 .access-row,
-.subject-list-title,
-.preview-as {
+.subject-list-title {
   justify-content: space-between;
 }
 .access-top {
@@ -138,61 +133,6 @@
   display: block;
   margin-top: 6px;
   color: var(--accent);
-  font-size: 12px;
-}
-.assignments b {
-  font-size: 13px;
-}
-.assignments button {
-  padding: 4px 10px;
-  border-radius: 18px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.assignments button[aria-pressed="true"] {
-  background: var(--soft);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.assignments svg {
-  width: 14px;
-  height: 14px;
-}
-.user-flags {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 21px;
-}
-.user-flags label {
-  gap: 6px;
-  cursor: pointer;
-}
-.user-flags input {
-  height: 16px;
-  width: 16px;
-  accent-color: var(--accent);
-  margin: 0;
-}
-.user-flags p {
-  width: 100%;
-}
-.preview-as {
-  background: var(--bg);
-  padding: 9px 12px;
-  border-radius: 10px;
-  gap: 7px;
-}
-.preview-as label {
-  flex-wrap: nowrap;
-}
-.preview-as select {
-  min-height: 30px;
-  padding: 4px 8px;
-  width: auto;
-  max-width: 165px;
-}
-.preview-as p {
   font-size: 12px;
 }
 .grant-row {
@@ -314,24 +254,13 @@
   padding: 6px 0;
   border-bottom: 1px solid var(--border);
 }
-.identities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.identities code {
-  border-radius: 5px;
-  background: var(--soft);
-  color: var(--accent);
-  padding: 3px 6px;
-}
 @container (max-width: 775px) {
   .access .access-layout {
     grid-template-columns: 1fr;
   }
   .access .subjects {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 10px;
     border: none;
     border-bottom: 1px solid var(--border);

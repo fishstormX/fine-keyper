@@ -28,7 +28,8 @@ import {
   translate,
 } from "./i18n";
 import "./style.css";
-import { AccessSettings } from "./AccessSettings";
+import { Templates } from "./Templates";
+import { AccessSettings, operations } from "./AccessSettings";
 
 type Item = {
   name: string;
@@ -46,7 +47,18 @@ type Action = {
   requested?: boolean;
   rule?: string;
 };
+type Ticket = {
+  id: string;
+  name: string;
+  actor: { id: string; role?: string };
+  op: keyof typeof operations;
+  status: string;
+  expires: number;
+  snapshot: string;
+};
 type Vault = {
+  uiVerify?: boolean;
+  requests?: Ticket[];
   credentials: Item[];
   groups: string[];
   actions: Record<string, Action>;
@@ -60,6 +72,10 @@ type Vault = {
   system: boolean;
 };
 type Form = {
+  ticket?: Ticket;
+  inputs?: Record<string, string>;
+  fields?: string[];
+  itemInfo?: Item;
   op: string;
   name: string;
   item?: Item;
@@ -117,7 +133,7 @@ function App() {
     t("Activity"),
     t("Agent Skills"),
     t("Settings"),
-    t("Pending actions"),
+    t("Pending approvals"),
   ];
   const [v, set] = useState<Vault>(),
     [templates, providers] = useState<Record<string, string>>({});
@@ -128,6 +144,13 @@ function App() {
     [err, error] = useState(""),
     [busy, wait] = useState(false),
     [result, show] = useState("");
+  const [clock, setClock] = useState(() => Date.now() / 1000);
+  const [history, setHistory] = useState(false);
+  useEffect(() => {
+    if (!v?.requests?.some((r) => r.status === "pending")) return;
+    const timer = setInterval(() => setClock(Date.now() / 1000), 1000);
+    return () => clearInterval(timer);
+  }, [v]);
   const [dirtyAccess, setDirtyAccess] = useState(false);
   const [fields, keys] = useState<string[]>(["token"]);
   function close() {
@@ -157,6 +180,7 @@ function App() {
   }
   async function load() {
     const data = await request("list");
+    setClock(Date.now() / 1000);
     set(data);
   }
   async function perform(fn: () => Promise<void>) {
@@ -278,6 +302,12 @@ function App() {
         body.script = f.script;
         body.name = "";
       }
+      if (op === "ui.verification") body.verify = !v.uiVerify;
+      if (f.ticket) {
+        body.ticket = f.ticket.id;
+        body.updated = f.ticket.snapshot;
+        body.digest = f.digest;
+      }
       if (op === "action.approve") {
         body.digest = f.digest;
         body.updated = f.updated;
@@ -333,7 +363,39 @@ function App() {
         .includes(q.toLowerCase()),
   );
   const actions = Object.entries(v.actions);
-  const pending = actions.filter(([, b]) => !b.approved);
+  const tickets = v.requests ?? [];
+  const expired = (r: Ticket) => r.status === "expired" || r.expires <= clock;
+  const pending = tickets.filter((r) => !expired(r));
+  const past = tickets.filter(expired);
+  function reviewTicket(ticket: Ticket) {
+    void perform(async () => {
+      const info = await request("approval.show", { ticket: ticket.id });
+      if (info.snapshot !== ticket.snapshot)
+        throw Error(
+          "request unavailable, expired or changed; submit a fresh request",
+        );
+      open({
+        op: "approval.approve",
+        name: ticket.name,
+        ticket,
+        ...info.review,
+        inputs: info.inputs,
+        fields: info.fields,
+        itemInfo: info.item,
+      });
+    });
+  }
+  function ticketLabel(ticket: Ticket) {
+    return (
+      <p>
+        {t(operations[ticket.op])} · {t("Caller")} {ticket.actor.id} ·{" "}
+        {ticket.actor.role || t("Default role")}
+        <br />
+        {expired(ticket) ? t("Expired") : t("Expires")} ·{" "}
+        {new Date(ticket.expires * 1000).toLocaleString(lang)}
+      </p>
+    );
+  }
   const counts = [
     v.credentials.length,
     v.groups.length,
@@ -377,8 +439,15 @@ function App() {
     "action.disable": t("Revoke approval"),
     "action.delete": t("Delete action"),
     run: t("Run action"),
+    "ui.verification": v.uiVerify
+      ? t("Turn off password checks")
+      : t("Turn on password checks"),
+    "approval.approve": t("Review and approve"),
+    "approval.reject": t("Reject"),
     result: t("Result"),
   };
+  const codeReview =
+    f?.op === "action.approve" || (f?.op === "approval.approve" && !!f.type);
   const editing = f?.op === "add" || f?.op === "update";
   return (
     <div className="app">
@@ -545,85 +614,160 @@ function App() {
                 <ArrowRight />
               </button>
             ))}
-          {(page === 2 || page === 7) && (
+          {page === 7 && (
             <>
-              <p>
-                {page === 7
-                  ? t(
-                      "Requests and drafts cannot run until approved. Check the full source before approving.",
-                    )
-                  : t(
-                      "Start with a template or add YAML. Editing revokes approval.",
-                    )}
+              <p className="page-intro">
+                {t(
+                  "Action approval covers the saved version. Only “Ask for approval” on key use requires a new ticket for each run. Tickets expire after 15 minutes.",
+                )}
               </p>
-              {page === 7 && !pending.length && (
-                <article>{t("No actions awaiting review.")}</article>
+              <div className="ticket-tabs">
+                <button
+                  aria-pressed={!history}
+                  onClick={() => setHistory(false)}
+                >
+                  {t("Awaiting approval")} · {pending.length}
+                </button>
+                <button aria-pressed={history} onClick={() => setHistory(true)}>
+                  {t("Expired")} · {past.length}
+                </button>
+              </div>
+              {history && (
+                <p className="page-intro">
+                  {t(
+                    "The last 128 expired tickets are read-only. Submit a new request to continue.",
+                  )}
+                </p>
               )}
-              {(page === 7 ? pending : actions).map(([name, b]) => (
-                <article key={name}>
+              {!(history ? past : pending).length && (
+                <article>
+                  {history
+                    ? t("No expired tickets.")
+                    : t("No actions awaiting review.")}
+                </article>
+              )}
+              {(history ? past : pending).map((r) => (
+                <article className="ticket" key={r.id}>
                   <div className="row">
-                    <Zap />
-                    <h3>{name}</h3>
-                    <em className={b.approved ? "" : "manual"}>
-                      {b.approved
-                        ? b.rule
-                          ? t("Policy · ") + b.rule
-                          : t("Approved")
-                        : b.requested
-                          ? t("Requested")
-                          : t("Draft")}
+                    <Inbox />
+                    <h3>{r.name}</h3>
+                    <em className={history ? "disabled" : "manual"}>
+                      {history ? t("Expired") : t("Awaiting approval")}
                     </em>
                   </div>
-                  <div className="buttons">
-                    {btn("action.save", name, t("Edit"), undefined, b.source)}
-                    {b.approved ? (
-                      <>
-                        {btn("run", name, t("Run"))}
-                        {btn("action.disable", name, t("Disable"))}
-                      </>
-                    ) : (
-                      <button
-                        onClick={() =>
-                          perform(async () =>
-                            open({
-                              op: "action.approve",
-                              name,
-                              ...(await request("review", { name })),
-                            }),
-                          )
-                        }
-                      >
+                  {ticketLabel(r)}
+                  <code>
+                    {t("Ticket")} · {r.id}
+                  </code>
+                  {!history && (
+                    <div className="buttons">
+                      <button disabled={busy} onClick={() => reviewTicket(r)}>
                         {t("Review")}
                       </button>
-                    )}
-                    {btn("action.delete", name, t("Delete"))}
-                  </div>
+                      <button
+                        className="danger"
+                        disabled={busy}
+                        onClick={() =>
+                          open({
+                            name: r.name,
+                            op: "approval.reject",
+                            ticket: r,
+                          })
+                        }
+                      >
+                        {t("Reject")}
+                      </button>
+                    </div>
+                  )}
                 </article>
               ))}
             </>
           )}
+          {page === 2 && (
+            <>
+              <p className="page-intro">
+                {t(
+                  "Start with a template or add YAML. Editing revokes approval.",
+                )}
+              </p>
+              {actions.map(([name, b]) => {
+                const ticket = pending.find(
+                  (r) => r.op === "action.add" && r.name === name,
+                );
+                const lapsed = b.requested && !ticket;
+                return (
+                  <article key={name}>
+                    <div className="row">
+                      <Zap />
+                      <h3>{name}</h3>
+                      <em className={b.approved ? "" : "manual"}>
+                        {b.approved
+                          ? b.rule
+                            ? t("Policy · ") + b.rule
+                            : t("Approved")
+                          : b.requested
+                            ? lapsed
+                              ? t("Expired")
+                              : t("Awaiting approval")
+                            : t("Draft")}
+                      </em>
+                    </div>
+                    <div className="buttons">
+                      {btn("action.save", name, t("Edit"), undefined, b.source)}
+                      {b.approved ? (
+                        <>
+                          {btn("run", name, t("Run"))}
+                          {btn("action.disable", name, t("Disable"))}
+                        </>
+                      ) : lapsed ? (
+                        <p>
+                          {t(
+                            "Request expired. Submit again or save a new draft.",
+                          )}
+                        </p>
+                      ) : ticket ? (
+                        <button
+                          disabled={busy}
+                          onClick={() => reviewTicket(ticket)}
+                        >
+                          {t("Review")}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            perform(async () =>
+                              open({
+                                op: "action.approve",
+                                name,
+                                ...(await request("review", { name })),
+                              }),
+                            )
+                          }
+                        >
+                          {t("Review")}
+                        </button>
+                      )}
+                      {btn("action.delete", name, t("Delete"))}
+                    </div>
+                  </article>
+                );
+              })}
+            </>
+          )}
           {page === 3 && (
-            <div className="grid">
-              {Object.entries(templates).map(([k, s]) => (
-                <article key={k}>
-                  <div className="row">
-                    <Boxes />
-                    <h3>{k}</h3>
-                  </div>
-                  <p>
-                    {s.split("\n").find((x) => x.startsWith("url:")) ||
-                      t("Fixed program · receives plaintext")}
-                  </p>
-                  {btn(
-                    "action.save",
-                    k + ".example",
-                    t("Use template"),
-                    undefined,
-                    s,
-                  )}
-                </article>
-              ))}
-            </div>
+            <Templates
+              lang={lang}
+              templates={templates}
+              button={(k, s) =>
+                btn(
+                  "action.save",
+                  k + ".example",
+                  t("Use template"),
+                  undefined,
+                  s,
+                )
+              }
+            />
           )}
           {page === 4 &&
             v.audit.map((a, i) => (
@@ -658,7 +802,27 @@ function App() {
           )}
           {page === 6 && (
             <>
+              <article className="verification">
+                <div className="row">
+                  <ShieldCheck />
+                  <h3>{t("Verify each dashboard change")}</h3>
+                  <button
+                    role="switch"
+                    aria-checked={!!v.uiVerify}
+                    aria-label={t("Verify each dashboard change")}
+                    onClick={() => open({ op: "ui.verification", name: "" })}
+                  >
+                    <span />
+                  </button>
+                </div>
+                <p>
+                  {t(
+                    "When enabled, enter the vault password for changes, runs and manual reveals. Changing this setting always requires the password.",
+                  )}
+                </p>
+              </article>
               <AccessSettings
+                verify={!!v.uiVerify}
                 lang={lang}
                 request={request}
                 onExpired={clear}
@@ -673,7 +837,7 @@ function App() {
                 </h3>
                 <p>
                   {t(
-                    "Lock to suspend automated use. Manual retrieval always requires your password.",
+                    "Lock the vault before leaving this device. Locking ends the dashboard session.",
                   )}
                 </p>
                 <div className="buttons">{modes}</div>
@@ -916,7 +1080,42 @@ function App() {
                 )}
               </>
             )}
-            {f.op === "action.approve" && (
+            {f.op === "ui.verification" && (
+              <p className="warning">
+                {t(
+                  "With checks off, anyone using this signed-in tab can edit permissions and reveal manual credentials until you lock the vault.",
+                )}
+              </p>
+            )}
+            {f.ticket && (
+              <>
+                {ticketLabel(f.ticket)}
+                <code>
+                  {t("Ticket")} · {f.ticket.id}
+                </code>
+                {f.op === "approval.approve" && (
+                  <>
+                    <p className="warning">
+                      {f.ticket.op === "key.use"
+                        ? t("Authorize one run with these inputs.")
+                        : f.ticket.op === "action.add"
+                          ? t("Authorize future use of this version.")
+                          : t("Approval applies this change immediately.")}
+                    </p>
+                    {f.inputs && <pre>{JSON.stringify(f.inputs, null, 2)}</pre>}
+                    {f.fields && (
+                      <p>
+                        {t("Fields")} · {f.fields.join(", ")}
+                      </p>
+                    )}
+                    {f.itemInfo && (
+                      <pre>{JSON.stringify(f.itemInfo, null, 2)}</pre>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {codeReview && (
               <>
                 <p className="warning">
                   {f.type === "command"
@@ -951,7 +1150,9 @@ function App() {
                       </p>
                     )}
                     <code>
-                      keyper action approve {f.name}
+                      {f.ticket
+                        ? "keyper approvals approve " + f.ticket.id
+                        : "keyper action approve " + f.name}
                       {f.inject?.length ? " --allow-plaintext" : ""}
                     </code>
                   </>
@@ -966,10 +1167,12 @@ function App() {
             )}
             {f.op === "result" ? (
               <pre>{result}</pre>
-            ) : f.op === "action.approve" && f.type !== "http" ? null : (
+            ) : codeReview && f.type !== "http" ? null : f.ticket &&
+              expired(f.ticket) ? (
+              <p className="warning">{t("Expired")}</p>
+            ) : (
               <>
-                {!["run", "action.save", "action.approve"].includes(f.op) &&
-                  auth}
+                {(f.op === "ui.verification" || v.uiVerify) && auth}
                 <button className="primary" disabled={busy || !!f.problem}>
                   {titles[f.op]}
                 </button>
