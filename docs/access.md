@@ -1,19 +1,19 @@
-# OS users, agent roles and approvals
+# Local roles and approvals
 
 [简体中文](access.zh-CN.md) · [Example configuration](../examples/access.yaml) · [Security model](../SECURITY.md)
 
 ## Give an agent a role
 
-A role is a public label. For example, tell Codex “Use Fine Keyper as `codex` for this task.” The owner assigns the role to an OS account ahead of time. A caller cannot choose an unassigned role. Anyone using that account can select **any** of its assigned roles. Use separate OS accounts to separate mutually untrusted clients.
+A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task.” The CLI checks **only** that role. With no `--role` it checks **Default role**. Unknown names and missing grants are denied. Any process using the same local account can select any role. Use separate OS accounts and vaults to isolate mutually untrusted clients.
 
 ## Configure permissions in the dashboard
 
-Update the binaries and restart running services before enabling access settings. Older versions cannot open an access-controlled catalog. The dashboard and CLI share one configuration.
+The dashboard and CLI use the same configuration. Update all binaries and restart running services first.
 
-1. Sign in as the owner with `keyper ui` and open **Settings → Access & approvals**. Pick `self` for the account running the dashboard or use **+** under **System users** to add an existing OS account such as `root`. This does not create a login or open a [cross-account connection](#delegate-to-another-os-account).
-2. Set each operation independently. For example, choose **Ask for approval** for adding actions and using a key, and **Deny** for deleting keys. New accounts and roles start with every operation denied.
-3. Under **Roles**, use **+** to add `codex`, select the assigned account and set the role permissions. Check the effective result on each row. Select **Require a role** on the account if callers must supply a role. Reserve **Reviewer** for an independent human account.
-4. Choose **Review changes**. Verify the resolved account IDs, changes and outstanding tickets. Enter the vault password to apply. Only the signed-in owner can do this. If another owner session changed the configuration, reload and review again.
+1. Sign in to `keyper ui`. Under **Settings → Access & approvals**, choose **Default role** to configure calls without a role.
+2. Set the permission for each operation. To require approval on every run, set **Use a key** to **Ask for approval**. This is separate from approving an action version.
+3. Click **+** to add `codex`. Each new role starts with every operation denied. Choose its permissions independently.
+4. Click **Review changes**, check the affected tickets and save. With **Verify each dashboard change** enabled, enter the vault password. This switch defaults to off and always requires the password to change. It covers dashboard changes, decisions, runs and Manual reveals. It does not change CLI approvals.
 
 Applying changes or using **Restore defaults** replaces the whole configuration, cancels outstanding tickets, turns outstanding proposals into drafts and revokes policy approvals. Manual approvals remain subject to the new use permissions. Restoring defaults removes all assignments.
 
@@ -28,7 +28,9 @@ keyper --role codex permissions --json
 keyper --role codex permissions key.use --json
 ```
 
-`self` resolves to the account applying the file. Other names must exist on the host. Names resolve to UID or SID at apply time. Review assignments before reusing OS accounts. With access configured, unknown accounts, missing operations and unassigned roles are denied. Set `require_role: true` to reject calls without a role. Otherwise unqualified calls receive the account's own permissions. Effective access is the more restrictive of the account and role grants. For example, `ask` on the account and `allow` on the role still requires review.
+The [example](../examples/access.yaml) uses a top-level `default` map and a `roles` map. The service binds local access to the OS identity applying the configuration. No role can grant `key.read` or reviewer privileges.
+
+**Existing installations.** Older `users` configurations retain their original account ceilings and reviewer assignments until replaced. The dashboard previews the effective permissions for the local account and its assigned roles. Saving that preview converts the configuration and removes other accounts and reviewers. Keep the `users` format for cross-account access. Do not combine `users` with `default`.
 
 | Operation | CLI | Scope |
 | --- | --- | --- |
@@ -62,7 +64,7 @@ The heading distinguishes permission for **future calls** from a **single reques
 - **Reject** fails the command and records `rejected`.
 - **Later**, closing the window and timeout return `pending` with the ticket ID. The window waits up to two minutes, bounded by the requested timeout and ticket expiry. A decision ends the wait.
 
-When there is no dialog, the command returns the pending ticket immediately unless you specify `--wait`. The default wait is 300 seconds. A timeout **does not cancel the request**. Check status before retrying. Tickets expire 15 minutes after submission. Up to 256 tickets are retained. An expired proposal can remain as a draft. With no access settings, a locked vault can accept a sealed proposal before it can assign a ticket. Unlock it and check the action list.
+Without a dialog, use `--wait` to wait up to 300 seconds by default. A timeout leaves the ticket pending. Tickets expire after 15 minutes. The **Expired** tab retains the most recent 128 expired tickets separately from the 256 live slots. Expiry also invalidates an unused single-run grant. The original caller can query `approvals status ID` for `expired`. Submit again for a new ticket. A sealed anonymous submission while locked has no authenticated ticket and becomes an owner draft after unlock.
 
 ### Language
 
@@ -94,7 +96,7 @@ keyper approvals reject ID
 
 Use `keyper approvals watch` for optional foreground terminal review. It follows local database changes or checks the service revision for socket clients. Ctrl+C stops it. To revisit skipped tickets, the owner can run `keyper approvals watch --popup` once. It tries eligible HTTPS tickets, skips open dialogs and exits. Delegated reviewers use explicit terminal commands only.
 
-The signed-in dashboard's **Pending actions** shares HTTPS proposal decisions with the CLI. Review single-use and credential tickets in the CLI. All Python and command approvals require typing the exact action name in a terminal. For Python with `inject`, also use `keyper approvals approve ID --allow-plaintext`.
+**Pending approvals** shows live tickets and expiration times. The owner can approve built-in HTTPS proposals, single HTTPS runs and management changes, or reject a ticket. A mutation takes effect immediately. Python and command approvals require the exact action name in a terminal. For Python with `inject`, use `keyper approvals approve ID --allow-plaintext`. Review saved drafts in **Actions**.
 
 ### Delegate to another OS account
 

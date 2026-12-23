@@ -29,7 +29,7 @@ keyper policy add gitlab-read --credential gitlab --host gitlab.com --method GET
 keyper policy list --json
 ```
 
-**Agent 提交**。执行 `keyper action request mrs.yaml --json`。退出码为零只表示提交成功。`status` 为 `approved` 才能按用户意图运行，`pending` 时停止。申请不会覆盖同名内容。重复提交相同内容返回当前状态。策略只判断新申请，既有草稿由所有者在「待处理动作」或通过 `keyper action approve 名称` 审核。
+**Agent 提交**。执行 `keyper action request mrs.yaml --json`。退出码为零只表示提交成功。`status` 为 `approved` 才能按用户意图运行，`pending` 时停止。申请不会覆盖同名内容。重复提交相同内容返回当前状态。策略只判断新申请，既有草稿由所有者在「操作 → 审核」或通过 `keyper action approve 名称` 审核。
 
 - 默认没有规则。仅内置 HTTPS 操作可匹配，要求主机（含显式端口）、方法、自动凭据和单个字段完全一致。字段默认 `--field token`。默认 `--header Authorization` 对应 `Bearer {{secret.token}}`。`PRIVATE-TOKEN` 和 `X-API-Key` 只允许字段本身。额外请求头仅允许 Accept、Content-Type、User-Agent。其他位置引用密钥、Basic、签名、Python 和固定程序均需人工审批。
 - 省略 `--path` 会授权该主机的**所有路径**。指定时按固定路径匹配，不支持通配符。规则不限制公开查询参数、请求体或返回字段。请使用最小权限凭据，避开会回显认证信息或签发新凭据的接口。

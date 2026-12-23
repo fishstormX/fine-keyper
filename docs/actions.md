@@ -40,7 +40,7 @@ keyper policy add gitlab-read --credential work --host gitlab.com --method GET -
 keyper policy list --json
 ```
 
-**Agent.** Submit `keyper action request mrs.yaml --json` for a new action. An exit code of zero acknowledges submission. Run only on `status: approved`. Stop on `pending`. Requests never replace existing content. Repeating identical content returns its current status. Review an existing draft with `keyper action approve work.open-mrs` as owner, or use **Pending actions**. A rule applies to new requests only.
+**Agent.** Submit `keyper action request mrs.yaml --json` for a new action. An exit code of zero acknowledges submission. Run only on `status: approved`. Stop on `pending`. Requests never replace existing content. Repeating identical content returns its current status. Review an existing draft with `keyper action approve work.open-mrs` as owner, or use **Actions → Review**. A rule applies to new requests only.
 
 - No rules means no automatic approval. A rule matches the exact HTTPS host including explicit port, method, managed credential and one credential field (`--field token` by default). `--header Authorization` requires `Bearer {{secret.token}}`. `PRIVATE-TOKEN` and `X-API-Key` require the field alone. The only additional allowed headers are Accept, Content-Type and User-Agent. Other credential placements, Basic, signing, Python and commands always need a human.
 - Omitting `--path` allows **every path** on that host. A fixed path matches a literal, not a pattern. Rules do not constrain public query parameters, bodies or returned fields. Trust the whole granted scope. Use dedicated least-privilege credentials and avoid endpoints that echo authentication or issue new credentials.

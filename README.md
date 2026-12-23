@@ -33,7 +33,7 @@ $ keyper run github.example --json
 
 ## Features
 
-- **Two ways to store a credential.** Re-authenticate to reveal a Manual value, or choose Managed for action-only access. Group multiple named fields, add tags and rotate a set together.
+- **Two ways to store a credential.** Choose Manual for retrieval, or choose Managed for action-only access. Group multiple named fields, add tags and rotate a set together.
 - **Review before running.** The approved YAML fixes the destination, method and authentication. Editing an action or replacing its credential revokes approval.
 - **Six starting templates.** GitHub, GitLab, OpenAI, HMAC, Python and a trusted command. Render headers, query parameters, form fields or JSON. Pass non-secret parameters at runtime.
 - **A local dashboard.** Search credentials, inspect an action, manage approvals and review activity. Choose light or dark mode and one of six languages. No account or hosted service.
@@ -78,7 +78,7 @@ The CLI and native dialogs follow the system language. The dashboard follows you
 
 On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux, SSH and headless sessions use the terminal for password entry.
 
-Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Open the printed `http://127.0.0.1:…` address and sign in. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
+Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Both `keyper ui` and `keyper ui start` open [the dashboard](http://127.0.0.1:17861) on a desktop. Use `--no-open` to skip the browser or `--port 17862` to choose a different port. SSH and headless sessions only print the address. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
 
 To keep the dashboard running after closing your terminal, use the following commands instead of the foreground `keyper ui`.
 
@@ -90,7 +90,9 @@ keyper ui stop     # Stop the dashboard and its optional peer socket
 
 Repeated starts with the same socket settings return the existing address. Each command supports `--json`. Use `keyper ui start --socket PATH` for [cross-account access](docs/access.md#delegate-to-another-os-account). Stop ends the browser session. To suspend keyring-backed use as well, run `keyper lock` before stopping. If a request is active, finish it and try again. Use the original terminal to stop `keyper unlock` or an older service.
 
-**Dashboard guide.** **Templates** provides starter definitions. **Actions** lists all saved actions, including drafts and approved actions. **Pending actions** filters that list to unapproved drafts and proposals. Use `keyper approvals list` for the ticket queue, including individual runs and credential changes.
+**Dashboard guide.** **Templates** explains each example’s purpose, credential, inputs and destination. **Actions** lists saved versions and drafts. **Pending approvals** shows actual tickets for proposals, individual runs and credential changes. The **Expired** tab keeps the last 128 expired tickets for reference. Submit a new request to continue.
+
+**Settings → Verify each dashboard change** is off by default. After sign-in, anyone with access to that tab can edit permissions and reveal Manual credentials until you lock the vault. Enable verification to require the password for writes, approvals, runs and Manual reveals. Changing the switch always requires the password. Managed credentials cannot be revealed.
 
 ![Local dashboard showing four fictional credentials in light mode](docs/images/credentials.png)
 
@@ -108,7 +110,7 @@ keyper run github.example --json
 
 For one password prompt and one confirmation, replace the three action commands above with `keyper action import providers/github.yaml --approve`. Review the full snapshot, then press Enter or type **y**. The separate `test` command checks the binding without sending a request. Commands and all Python actions require typing the exact action name in a private terminal. Injected Python also requires `--allow-plaintext`.
 
-The dashboard is optional. After signing in, import a YAML file under **Actions → New action**, then open **Pending actions → Review**. Saving and approving this HTTPS action need no second password.
+You can also save the YAML under **Actions → New action**, then select **Review** on the saved draft to approve this HTTPS action.
 
 ### 4. Teach an agent
 
@@ -140,9 +142,9 @@ Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` a
 
 ## OS users, agent roles and per-use approvals
 
-Tell Codex “Use Fine Keyper as `codex`.” In `keyper ui`, open **Settings → Access & approvals**. Select the agent’s OS account, add a role such as `codex` and assign it to that account. Choose **Deny**, **Ask for approval** or **No extra approval** for each operation. The preview shows the stricter of the two settings. Turn on **Require a role** to block calls without a role. Anyone on the account can select any role assigned to it.
+Tell Codex “Use Fine Keyper as `codex`.” In **Settings → Access & approvals**, configure the **Default role** and use **+** to add `codex`. For each operation choose **Deny**, **Ask for approval** or **No extra approval**. A named role uses its own settings only. Omit `--role` to use the default. Unknown roles and unspecified operations are denied. Role names are public. Any program running under the local account can select any role.
 
-Review the changes and enter the vault password to save. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip the first command below if you used the dashboard.
+Review the changes before saving. Converting a legacy configuration removes other accounts and reviewers. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip the first command below if you used the dashboard.
 
 ```sh
 keyper access apply examples/access.yaml
@@ -150,7 +152,7 @@ keyper --role codex permissions key.use --json
 keyper --role codex run github.example --wait --timeout 300
 ```
 
-The example requires a role, asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Check whether the request covers one run or future calls. Open **Details** for inputs, fingerprint, ticket ID and source. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
+The example denies unqualified runs. The `codex` role asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Check whether the request covers one run or future calls. Open **Details** for inputs, fingerprint, ticket ID and source. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
 

@@ -10,9 +10,9 @@ Verify `keyper doctor --json` identifies a Fine Keyper installation. Never guess
 
 ## Identity and permissions
 
-When the user assigns a role such as `codex`, preserve `--role codex` on every command, including retries. If the owner supplied a trusted service socket, preserve `--socket PATH` too. The owner assigns public role names to OS accounts in **Settings → Access & approvals** or via the CLI. Leave configuration and dashboard lifecycle commands (`keyper ui start`, `status`, `stop`) to the owner. Use `keyper doctor --json` to check service availability. Never guess, drop or switch roles to obtain more permissions.
+When the user assigns a role such as `codex`, preserve `--role codex` on every command, including retries. If the owner supplied a trusted service socket, preserve `--socket PATH` too. The owner configures independent public roles in **Settings → Access & approvals** or via the CLI. Leave configuration and dashboard lifecycle commands (`keyper ui start`, `status`, `stop`) to the owner. Use `keyper doctor --json` to check service availability. Never guess, drop or switch roles to obtain more permissions.
 
-Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` before acting. Omit the role only when none was assigned. The operations include `action.add`, `key.use`, `key.delete` and `key.update`. Stop on `deny` or unknown identity. `ask` requires review. `allow` skips the extra review but never bypasses action fingerprints or destination policy.
+Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` before acting. Omit the role only when none was assigned. That selects the default role. Named roles do not inherit default permissions. Never fall back after denial. The operations include `action.add`, `key.use`, `key.delete` and `key.update`. Stop on `deny` or unknown identity. `ask` requires review. `allow` skips the extra review but never bypasses action fingerprints or destination policy.
 
 ## Workflow
 
