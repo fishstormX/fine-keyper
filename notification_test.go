@@ -34,12 +34,12 @@ func TestImmediateDecisions(t *testing.T) {
 			if _, ok := ctx.Deadline(); !ok {
 				t.Fatal("missing deadline")
 			}
-			for _, want := range []string{"GET", "https://example.invalid", "managed", choice, tr("This action can send data or make changes.")} {
+			for _, want := range []string{"GET", "https://example.invalid/user", "managed", choice} {
 				if !strings.Contains(q.Summary, want) {
 					t.Fatalf("missing %s", want)
 				}
 			}
-			if q.Title != tr("Allow future calls?") || strings.Contains(q.Summary, "SHA-256") || !strings.Contains(q.Review, "SHA-256") || !strings.Contains(q.Review, source) {
+			if q.Title != tr("Fine Keyper — Allow this call?") || q.Approve != tr("Allow future calls") || !strings.Contains(q.Review, tr("This action can send data or make changes.")) || strings.Contains(q.Summary, "SHA-256") || !strings.Contains(q.Review, "SHA-256") || !strings.Contains(q.Review, source) {
 				t.Fatal("incorrect summary or details")
 			}
 			if q.Prompt != "" || strings.Contains(q.Summary+q.Review, fixture) {
@@ -239,7 +239,7 @@ func TestSourceVerificationRPC(t *testing.T) {
 			v, k := setup(t)
 			v.dialog = func(_ context.Context, q dialogRequest) (dialogResponse, error) {
 				for _, choice := range []string{"later", "reject"} {
-					if strings.Contains(q.Summary, "  "+choice+"   ·") {
+					if strings.Contains(q.Review, "\nname: "+choice+"\n") {
 						return dialogResponse{Choice: choice}, nil
 					}
 				}

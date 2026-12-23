@@ -386,5 +386,14 @@
   "System account": "系统账号",
   "Model role": "模型角色",
   "Unknown account": "未识别账号",
-  "System user ID": "系统用户编号"
+  "System user ID": "系统用户编号",
+  "Fine Keyper — Allow this call?": "Fine Keyper，是否允许发起调用：",
+  "Allow future calls": "批准后续调用",
+  "Allow once": "仅批准本次",
+  "Requesting role: %s": "请求角色  %s",
+  "Action: %s": "动作：%s",
+  "Credential: %s": "凭据：%s",
+  "Description: %s": "描述：%s",
+  "Request: %s": "请求：%s",
+  "No description. Check the request details.": "未填写，请查看请求详情。"
 }

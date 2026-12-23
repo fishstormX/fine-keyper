@@ -28,6 +28,7 @@ var noWindow = errors.New("native input unavailable")
 var cancelled = errors.New("secure input cancelled")
 
 type dialogRequest struct {
+	Approve string   `json:"-"`
 	Icon    string   `json:"icon,omitempty"`
 	Title   string   `json:"title,omitempty"`
 	Summary string   `json:"summary,omitempty"`
@@ -55,7 +56,7 @@ func remoteSession() bool {
 // platform errors and script diagnostics must never reach stdout or logs.
 func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, error) {
 	var reply dialogResponse
-	if !desktopAvailable() {
+	if !desktopAvailable() || (request.Review != "" && request.Approve == "") {
 		return reply, noWindow
 	}
 	if runtime.GOOS == "linux" {
@@ -70,6 +71,9 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 	request.Labels = messages{}
 	for _, key := range []string{"Details", "Hide details", "Later", "Approve", "Reject", "OK", "Cancel", "Value", "Confirm", "New vault password", "Confirm password", "Hidden input"} {
 		request.Labels[key] = tr(key)
+	}
+	if request.Review != "" {
+		request.Labels["Approve"] = request.Approve
 	}
 	cmd := nativeCommand(ctx)
 	if cmd == nil {
@@ -96,7 +100,7 @@ func zenityReview(ctx context.Context, request dialogRequest) (dialogResponse, e
 			body += "\n\n" + request.Review
 			width, height, toggle = "680", "560", tr("Hide details")
 		}
-		cmd := exec.CommandContext(ctx, "/usr/bin/zenity", "--text-info", "--title=Fine Keyper", "--width="+width, "--height="+height, "--ok-label="+tr("Later"), "--cancel-label="+tr("Cancel"), "--extra-button="+toggle, "--extra-button="+tr("Reject"), "--extra-button="+tr("Approve"))
+		cmd := exec.CommandContext(ctx, "/usr/bin/zenity", "--text-info", "--title=Fine Keyper", "--width="+width, "--height="+height, "--ok-label="+tr("Later"), "--cancel-label="+tr("Cancel"), "--extra-button="+toggle, "--extra-button="+tr("Reject"), "--extra-button="+request.Approve)
 		cmd.Stdin = strings.NewReader(body)
 		raw, err := cmd.Output()
 		if err != nil && (cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != 1) {
@@ -105,7 +109,7 @@ func zenityReview(ctx context.Context, request dialogRequest) (dialogResponse, e
 		switch strings.TrimSpace(string(raw)) {
 		case toggle:
 			expanded = !expanded
-		case tr("Approve"):
+		case request.Approve:
 			return dialogResponse{Choice: "approve"}, nil
 		case tr("Reject"):
 			return dialogResponse{Choice: "reject"}, nil

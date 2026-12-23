@@ -45,12 +45,13 @@ if ($req.review) {
     $view.Visible = $false
     $form.Controls.Add($view)
     $toggle = Button $t.Details 12 $y 'None'
-    $toggle.Width = 148
+    $toggle.Width = 144
     $toggle.FlatStyle = 'Flat'
     $toggle.FlatAppearance.BorderSize = 0
-    $later = Button $t.Later 166 $y 'Cancel'
-    $reject = Button $t.Reject 281 $y 'No'
-    $approve = Button $t.Approve 396 $y 'Yes'
+    $later = Button $t.Later 156 $y 'Cancel'
+    $reject = Button $t.Reject 266 $y 'No'
+    $approve = Button $t.Approve 376 $y 'Yes'
+    $approve.Width = 125
     $form.CancelButton = $later
     $form.AcceptButton = $later
     $form.ActiveControl = $later

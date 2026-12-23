@@ -386,5 +386,14 @@
   "System account": "システムアカウント",
   "Model role": "モデルのロール",
   "Unknown account": "不明なアカウント",
-  "System user ID": "システムユーザー ID"
+  "System user ID": "システムユーザー ID",
+  "Fine Keyper — Allow this call?": "Fine Keyper：呼び出しを許可しますか？",
+  "Allow future calls": "今後の呼び出しを許可",
+  "Allow once": "今回のみ許可",
+  "Requesting role: %s": "要求元ロール：%s",
+  "Action: %s": "アクション：%s",
+  "Credential: %s": "認証情報：%s",
+  "Description: %s": "説明：%s",
+  "Request: %s": "リクエスト：%s",
+  "No description. Check the request details.": "説明なし。リクエストの詳細を確認してください。"
 }

@@ -49,6 +49,38 @@ func accountIDLabel(id string, m messages) string {
 	return m.text("System user ID") + " (" + kind + ")"
 }
 
+// Keep user-authored text on one line. The original source remains in
+// Details, including when the summary has to shorten a long description.
+func summaryLine(text string, limit int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	text = strings.Map(func(r rune) rune {
+		if !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, text)
+	if chars := []rune(text); len(chars) > limit {
+		return string(chars[:limit]) + "…"
+	}
+	return text
+}
+
+func reviewDescription(text string, m messages) string {
+	// Only built-in descriptions are translation keys.
+	if m[text] != "" {
+		for _, source := range templates() {
+			if a, err := parse(source); err == nil && a.Description == text {
+				text = m.text(text)
+				break
+			}
+		}
+	}
+	if text = summaryLine(text, 120); text == "" {
+		return m.text("No description. Check the request details.")
+	}
+	return text
+}
+
 func reviewDialog(view Inspection, m messages) dialogRequest {
 	r := view.Review
 	if r == nil || r.Type != "http" || len(r.Inject) != 0 || r.Digest == "" || r.Problem != "" {
@@ -62,12 +94,20 @@ func reviewDialog(view Inspection, m messages) dialogRequest {
 	if err != nil || target.Scheme != "https" || target.Host == "" {
 		return dialogRequest{}
 	}
-	var title string
+	address := a.URL
+	var approve string
 	switch view.Op {
 	case "action.add":
-		title = m.text("Allow future calls?")
+		approve = m.text("Allow future calls")
 	case "key.use":
-		title = m.text("Allow this request once?")
+		approve = m.text("Allow once")
+		// Use the same escaping as execution, with public path inputs only.
+		// Never populate credentials, headers, query parameters or signatures.
+		path := render{inputs: view.Inputs}
+		address = path.expand(a.URL, true)
+		if path.err != nil {
+			return dialogRequest{}
+		}
 	default:
 		return dialogRequest{}
 	}
@@ -79,18 +119,21 @@ func reviewDialog(view Inspection, m messages) dialogRequest {
 	if role == "" {
 		role = m.text("Default role")
 	}
-	summary := fmt.Sprintf("%s  %s   ·   %s  %s\n%s  %s   ·   %s  %s\n%s  https://%s\n\n%s",
-		m.text("System account"), account, m.text("Model role"), role,
-		m.text("Action"), a.Name, m.text("Credential"), a.Credential,
-		a.Method, target.Host, m.text("This action can send data or make changes."))
+	summary := strings.Join([]string{
+		fmt.Sprintf(m.text("Requesting role: %s"), account+"."+role),
+		fmt.Sprintf(m.text("Action: %s"), a.Name) + "        " + fmt.Sprintf(m.text("Credential: %s"), a.Credential),
+		fmt.Sprintf(m.text("Description: %s"), reviewDescription(a.Description, m)),
+		fmt.Sprintf(m.text("Request: %s"), a.Method+" "+summaryLine(address, len(target.Host)+160)),
+	}, "\n")
 	caller := accountIDLabel(view.Actor.ID, m) + "  " + view.Actor.ID
-	details := caller + "\n"
+	details := fmt.Sprintf("%s  %s   ·   %s  %s\n%s\n%s\n",
+		m.text("System account"), account, m.text("Model role"), role, caller, m.text("This action can send data or make changes."))
 	if len(view.Inputs) > 0 {
 		inputs, _ := json.MarshalIndent(view.Inputs, "", "  ")
 		details += m.text("Inputs") + "\n" + string(inputs) + "\n\n"
 	}
 	details += fmt.Sprintf("SHA-256  %s\n%s  %s\n\n%s\n%s", r.Digest, m.text("Ticket"), view.ID, m.text("Source"), r.Source)
-	return dialogRequest{Title: title, Summary: summary, Review: details}
+	return dialogRequest{Title: m.text("Fine Keyper — Allow this call?"), Approve: approve, Summary: summary, Review: details}
 }
 
 // This function is reachable only from a locally committed proposal or

@@ -386,5 +386,14 @@
   "System account": "Cuenta del sistema",
   "Model role": "Rol del modelo",
   "Unknown account": "Cuenta desconocida",
-  "System user ID": "ID de usuario del sistema"
+  "System user ID": "ID de usuario del sistema",
+  "Fine Keyper — Allow this call?": "Fine Keyper ¿Permitir esta llamada?",
+  "Allow future calls": "Permitir futuras",
+  "Allow once": "Permitir una vez",
+  "Requesting role: %s": "Rol solicitante: %s",
+  "Action: %s": "Acción: %s",
+  "Credential: %s": "Credencial: %s",
+  "Description: %s": "Descripción: %s",
+  "Request: %s": "Solicitud: %s",
+  "No description. Check the request details.": "Sin descripción. Revisa los detalles."
 }

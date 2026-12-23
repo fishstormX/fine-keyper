@@ -16,7 +16,7 @@ function run() {
     const inputs = []
     let controller
     if (req.review) {
-        alert.messageText = "Fine Keyper · " + req.title
+        alert.messageText = req.title
         alert.informativeText = req.summary
         alert.addButtonWithTitle(t.Later)
         alert.addButtonWithTitle(t.Reject)
