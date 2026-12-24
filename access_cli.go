@@ -106,6 +106,17 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 		j.PromptSeconds = int(o.wait / time.Second)
 	}
 	result, err := v.local(j)
+	// Standalone keyring-backed submissions have no listening dashboard.
+	// Start the standard local UI only after a permitted request exists.
+	if d, ok := result.(Decision); ok && err == nil && j.Op == "role.request" && d.ReviewURL == "" && !v.remote {
+		if _, running := v.running(); !running {
+			if ui, startErr := v.dashboard([]string{"start", "--no-open"}, clientOptions{terminal: o.terminal}); startErr == nil {
+				d.ReviewURL = ui.(uiStatus).URL + "/#role-request=" + d.Ticket
+				d.Message = ""
+				result = d
+			}
+		}
+	}
 	if err != nil || o.wait == 0 || j.Ticket != "" {
 		return result, err
 	}
@@ -134,6 +145,8 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 			return nil, declined(pending.Ticket)
 		}
 		pending.Status = status.Status
+		pending.CreatedRole = status.CreatedRole
+		pending.Next, pending.Message, pending.ReviewURL = "", "", ""
 		return pending, nil
 	}
 	return pending, nil
@@ -221,6 +234,9 @@ func (v *Vault) requestOwnerReview(id string) (Decision, error) {
 	}
 	if d.Ticket != id {
 		return Decision{}, stale
+	}
+	if d.Next == "owner_role_review" {
+		return d, nil
 	}
 	d.OwnerCommand, d.Message = "", ""
 	if d.Status != "pending" || d.Prompted || (d.Next != ownerConfirmation && d.Next != ownerPlaintextConfirmation) {
@@ -377,13 +393,25 @@ func reviewTicket(call reviewCall, id string, allowPlaintext bool) (any, error) 
 		return nil, errors.New("approval requires an interactive terminal")
 	}
 	fmt.Fprintln(os.Stderr, string(raw))
+	reader := bufio.NewReader(os.Stdin)
+	if view.Op == roleAdd {
+		fmt.Fprint(os.Stderr, tr("New role name (inherits default permissions)")+": ")
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return nil, invalid
+		}
+		j.Name = strings.TrimSpace(line)
+		if !validName.MatchString(j.Name) {
+			return nil, invalid
+		}
+	}
 	if view.Op == "action.add" || view.Review != nil && view.Review.Type != "http" {
 		if err := confirmReview(&j, *view.Review, os.Stdin, os.Stderr); err != nil {
 			return nil, err
 		}
 	} else {
 		fmt.Fprint(os.Stderr, tr("Approve this exact operation? [y/N]")+" ")
-		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		line, err := reader.ReadString('\n')
 		if err != nil || !strings.EqualFold(strings.TrimSpace(line), "y") {
 			return nil, errors.New("cancelled")
 		}

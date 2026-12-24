@@ -40,6 +40,8 @@ import {
   operations,
   modeLabels,
   type Mode,
+  type Grants,
+  RoleRequestFields,
 } from "./AccessSettings";
 
 type Item = {
@@ -86,6 +88,8 @@ type Vault = {
   system: boolean;
 };
 type Form = {
+  defaultGrants?: Grants;
+  requesterGrants?: Grants;
   builtin?: boolean;
   ticket?: Ticket;
   inputs?: Record<string, string>;
@@ -112,13 +116,15 @@ const icon = [
   Settings2,
   Inbox,
 ];
-let token = "";
+// The complementary half is an HttpOnly cookie scoped to /api.
+const sessionKey = "keyper.session";
+let token = localStorage.getItem(sessionKey) ?? "";
 async function request(op: string, data: object = {}) {
   const res = await fetch("/api", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: "Bearer " + token,
+      Authorization: "Keyper " + token,
     },
     body: JSON.stringify({ ...data, op }),
     cache: "no-store",
@@ -214,6 +220,7 @@ function App() {
     return () => clearInterval(timer);
   }, [v]);
   const [dirtyAccess, setDirtyAccess] = useState(false);
+  const [newRole, setNewRole] = useState(false);
   const [fields, keys] = useState<string[]>(["token"]);
   function close() {
     modal(undefined);
@@ -238,10 +245,68 @@ function App() {
   function clear() {
     close();
     set(undefined);
+    setNewRole(false);
     providers({});
+    if (token && localStorage.getItem(sessionKey) === token)
+      localStorage.removeItem(sessionKey);
     token = "";
     jump(0);
   }
+  const [restoring, setRestoring] = useState(!!token);
+  useEffect(() => {
+    if (!token) return;
+    void (async () => {
+      try {
+        providers(await request("templates"));
+        await load();
+      } catch (e) {
+        clear();
+        if ((e as Error).message === "local service unavailable")
+          error((e as Error).message);
+      } finally {
+        setRestoring(false);
+      }
+    })();
+  }, []);
+  useEffect(() => {
+    if (!v || busy || dirtyAccess || f) return;
+    function followLink() {
+      if (location.hash === "#new-role") {
+        window.history.replaceState(null, "", location.pathname);
+        setNewRole(true);
+        go(6);
+        return;
+      }
+      const id = /^#role-request=([a-f0-9]{24})$/.exec(location.hash)?.[1];
+      if (!id) return;
+      window.history.replaceState(null, "", location.pathname);
+      go(7);
+      setHistory(false);
+      void perform(async () => {
+        await load();
+        const info = await request("approval.show", { ticket: id });
+        if (info.op === "role.add" && info.id === id)
+          open({
+            op: "approval.approve",
+            name: "",
+            ticket: info,
+            defaultGrants: info.defaultGrants,
+            requesterGrants: info.requesterGrants,
+          });
+      });
+    }
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, [!!v, busy, dirtyAccess, f]);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === sessionKey && token && event.newValue !== token)
+        clear();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   async function load() {
     const data = await request("list");
     setClock(Date.now() / 1000);
@@ -337,6 +402,7 @@ function App() {
     void perform(async () => {
       if (!v) {
         token = (await request("login", { password: str("password") })).token;
+        localStorage.setItem(sessionKey, token);
         providers(await request("templates"));
         await load();
         return;
@@ -378,6 +444,12 @@ function App() {
         body.updated = f.ticket.snapshot;
         body.digest = f.digest;
       }
+      if (op === "approval.approve" && f.ticket?.op === "role.add") {
+        body.roleGrants = Object.fromEntries(
+          Object.keys(operations).map((key) => [key, str(key)]),
+        );
+        body.confirmIncrease = data.has("confirmIncrease");
+      }
       if (op === "action.approve") {
         body.digest = f.digest;
         body.updated = f.updated;
@@ -404,6 +476,7 @@ function App() {
       {displayError(lang, err)}
     </p>
   );
+  if (restoring) return null;
   if (!v)
     return (
       <div className="login">
@@ -414,7 +487,7 @@ function App() {
           <h1>{t("Unlock your vault")}</h1>
           <p>
             {t(
-              "Local to this device. Use the password you set with keyper init.",
+              "Use your keyper init password. This browser stays signed in for up to 24 hours.",
             )}
           </p>
           {auth}
@@ -454,6 +527,8 @@ function App() {
         inputs: info.inputs,
         fields: info.fields,
         itemInfo: info.item,
+        defaultGrants: info.defaultGrants,
+        requesterGrants: info.requesterGrants,
       });
     });
   }
@@ -542,7 +617,10 @@ function App() {
     "ui.verification": v.uiVerify
       ? t("Turn off password checks")
       : t("Turn on password checks"),
-    "approval.approve": t("Review and approve"),
+    "approval.approve":
+      f?.ticket?.op === "role.add"
+        ? t("Approve and create role")
+        : t("Review and approve"),
     "approval.reject": t("Reject"),
     result: t("Result"),
   };
@@ -694,7 +772,9 @@ function App() {
                     </div>
                     <p>{c.description || c.fields.join(" · ")}</p>
                     <div className="meta">
-                      {c.tags?.map((x) => <span key={x}>#{x} </span>)}
+                      {c.tags?.map((x) => (
+                        <span key={x}>#{x} </span>
+                      ))}
                       {new Date(c.updated).toLocaleDateString(lang)}
                     </div>
                     <div className="buttons">
@@ -766,7 +846,9 @@ function App() {
                 <article className="ticket" key={r.id}>
                   <div className="row">
                     <Inbox />
-                    <h3>{r.name}</h3>
+                    <h3>
+                      {r.op === "role.add" ? t("Request a new role") : r.name}
+                    </h3>
                     <em className={history ? "disabled" : "manual"}>
                       {history ? t("Expired") : t("Awaiting approval")}
                     </em>
@@ -966,6 +1048,8 @@ function App() {
                 onExpired={clear}
                 onSaved={() => void perform(load)}
                 onDirty={setDirtyAccess}
+                newRole={newRole}
+                onNewRole={setNewRole}
               />
               <article>
                 <h3>
@@ -975,7 +1059,7 @@ function App() {
                 </h3>
                 <p>
                   {t(
-                    "Lock the vault before leaving this device. Locking ends the dashboard session.",
+                    "Sign-in lasts up to 24 hours in this browser. Lock before leaving this device.",
                   )}
                 </p>
                 <div className="buttons">{modes}</div>
@@ -1018,7 +1102,7 @@ function App() {
                 <input name="name" defaultValue={f.name} required />
               </label>
             ) : (
-              f.op !== "action.save" && <h3>{f.name}</h3>
+              f.op !== "action.save" && f.name && <h3>{f.name}</h3>
             )}
             {editing && (
               <>
@@ -1248,7 +1332,7 @@ function App() {
             {f.op === "ui.verification" && (
               <p className="warning">
                 {t(
-                  "With checks off, anyone using this signed-in tab can edit permissions and reveal manual credentials until you lock the vault.",
+                  "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.",
                 )}
               </p>
             )}
@@ -1271,6 +1355,13 @@ function App() {
                           ? t("Authorize future use of this version.")
                           : t("Approval applies this change immediately.")}
                     </p>
+                    {f.ticket.op === "role.add" && f.defaultGrants && (
+                      <RoleRequestFields
+                        ceiling={f.defaultGrants}
+                        requester={f.requesterGrants ?? {}}
+                        lang={lang}
+                      />
+                    )}
                     {f.inputs && <pre>{JSON.stringify(f.inputs, null, 2)}</pre>}
                     {f.fields && (
                       <p>

@@ -26,13 +26,15 @@ import (
 var files embed.FS
 
 type Job struct {
-	Verify        *bool   `json:"verify,omitempty"`
-	Access        *Access `json:"access,omitempty"`
-	Script        *string `json:"script,omitempty"`
-	NoPopup       bool    `json:"noPopup,omitempty"`
-	PromptSeconds int     `json:"promptSeconds,omitempty"`
-	CheckSource   bool    `json:"checkSource,omitempty"`
-	verify        func() bool
+	ConfirmIncrease bool    `json:"confirmIncrease,omitempty"`
+	RoleGrants      Grants  `json:"roleGrants,omitempty"`
+	Verify          *bool   `json:"verify,omitempty"`
+	Access          *Access `json:"access,omitempty"`
+	Script          *string `json:"script,omitempty"`
+	NoPopup         bool    `json:"noPopup,omitempty"`
+	PromptSeconds   int     `json:"promptSeconds,omitempty"`
+	CheckSource     bool    `json:"checkSource,omitempty"`
+	verify          func() bool
 	// Set in-process only, after authenticating the owner for this decision.
 	passwordVerified bool
 
@@ -92,7 +94,7 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 
 func clientOperation(op string) bool {
 	switch op {
-	case "ready", "list", "roles", "permissions", "approval.prompt", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
+	case "ready", "list", "roles", "role.request", "permissions", "approval.prompt", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
 		return true
 	}
 	return false
@@ -125,6 +127,9 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 		t, ok := s.Tickets[j.Ticket]
 		if !ok || t.Info.Actor != a || t.Info.Status != "pending" || t.Info.Expires <= time.Now().Unix() {
 			return nil, stale
+		}
+		if t.Info.Op == roleAdd {
+			return v.roleDecision(t.Info), nil
 		}
 		d := Decision{Status: "pending", Ticket: t.Info.ID, Name: t.Info.Name, Digest: t.Info.Snapshot}
 		return v.promptSubmitted(Job{Op: "approval.prompt", NoPopup: j.NoPopup}, key, a, d)
@@ -202,16 +207,18 @@ type endpoint struct {
 	SourceCheck     bool
 }
 type serviceHost struct {
-	v       *Vault
-	ep      endpoint
-	mu      sync.Mutex
-	key     []byte
-	browser string
-	session sync.RWMutex
-	manual  []byte
-	verify  bool
-	jobs    sync.RWMutex
-	stop    context.CancelFunc
+	v            *Vault
+	ep           endpoint
+	mu           sync.Mutex
+	key          []byte
+	browser      string
+	browserUntil time.Time
+	browserTimer *time.Timer
+	session      sync.RWMutex
+	manual       []byte
+	verify       bool
+	jobs         sync.RWMutex
+	stop         context.CancelFunc
 }
 
 func (h *serviceHost) active() []byte { h.mu.Lock(); defer h.mu.Unlock(); return bytes.Clone(h.key) }
@@ -240,12 +247,19 @@ func (h *serviceHost) establish(password string, browser bool) (string, error) {
 	}
 	clear(h.key)
 	h.key = bytes.Clone(keys[:32])
-	clear(h.manual)
-	h.manual = nil
+	h.clearBrowser()
 	h.verify = s.UIVerify
-	h.browser = ""
 	if browser {
 		h.browser = b64.EncodeToString(random(32))
+		h.browserUntil = time.Now().Add(browserLifetime)
+		until := h.browserUntil
+		h.browserTimer = time.AfterFunc(browserLifetime, func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.browserUntil == until {
+				h.clearBrowser()
+			}
+		})
 		if !h.verify {
 			h.manual = bytes.Clone(keys[32:])
 		}
@@ -258,9 +272,7 @@ func (h *serviceHost) lock() error {
 	defer h.mu.Unlock()
 	clear(h.key)
 	h.key = nil
-	clear(h.manual)
-	h.manual = nil
-	h.browser = ""
+	h.clearBrowser()
 	_, err := h.v.db.Exec("UPDATE vault SET locked=1")
 	return err
 }
@@ -275,7 +287,7 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 		return map[string]string{"token": token}, nil
 	}
 	h.mu.Lock()
-	ui := equal(h.browser, auth)
+	ui := h.browserValid(auth)
 	h.mu.Unlock()
 	if !ui && !equal(h.ep.Token, auth) {
 		return nil, errors.New("authentication required")
@@ -306,7 +318,7 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	h.session.RLock()
 	defer h.session.RUnlock()
 	h.mu.Lock()
-	valid, verify := equal(h.browser, auth), h.verify
+	valid, verify := h.browserValid(auth), h.verify
 	h.mu.Unlock()
 	if !valid {
 		return nil, locked
@@ -457,7 +469,7 @@ func (h *serviceHost) handler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		auth := h.requestAuth(r)
 		if j.CheckSource && r.Header.Get("Keyper-Source-Check") == "1" && equal(h.ep.Token, auth) {
 			rc := http.NewResponseController(w)
 			if rc.EnableFullDuplex() != nil {
@@ -475,6 +487,14 @@ func (h *serviceHost) handler() http.Handler {
 			w.WriteHeader(400)
 			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 			return
+		}
+		if j.Op == "login" {
+			login := data.(map[string]string)
+			token := login["token"]
+			h.sessionCookie(w, token[:22], int(browserLifetime/time.Second))
+			login["token"] = token[22:]
+		} else if j.Op == "lock" && strings.HasPrefix(r.Header.Get("Authorization"), "Keyper ") {
+			h.sessionCookie(w, "", -1)
 		}
 		json.NewEncoder(w).Encode(data)
 	})
@@ -517,6 +537,7 @@ func (v *Vault) serve(password string) error {
 	}
 	defer l.Close()
 	h := &serviceHost{v: v, ep: endpoint{Addr: l.Addr().String(), Token: b64.EncodeToString(random(32)), PID: os.Getpid(), SourceCheck: true}}
+	v.reviewBase = "http://" + h.ep.Addr
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if password != "" {

@@ -40,6 +40,7 @@ func usageText() string {
   keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
   keyper access apply FILE.yaml | show | reset
+  keyper role request [--role NAME] [--socket PATH] [--wait]  ` + tr("Request a new role. Only the owner can name and approve it.") + `
   keyper roles [--socket PATH]     ` + tr("List available named roles and effective permissions") + `
   keyper permissions [OP] [--role NAME] [--socket PATH]
   keyper approve ID [--role NAME] [--socket PATH]  ` + tr("Request desktop review or show the owner’s terminal command. Never runs the action.") + `
@@ -201,7 +202,7 @@ func cli(a []string) (any, error) {
 		v.purpose += " " + name
 	}
 	scoped := remote || o.role != ""
-	if scoped && !slices.Contains([]string{"doctor", "list", "roles", "permissions", "approve", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
+	if scoped && !slices.Contains([]string{"doctor", "list", "role", "roles", "permissions", "approve", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
 		return nil, forbidden
 	}
 	switch op {
@@ -236,6 +237,11 @@ func cli(a []string) (any, error) {
 	switch op {
 	case "access":
 		return v.configure(a[1:])
+	case "role":
+		if len(a) != 2 || name != "request" {
+			return nil, invalid
+		}
+		return v.dispatchCLI(Job{Op: "role.request"}, o)
 	case "roles":
 		if len(a) != 1 || o.role != "" || o.wait != 0 {
 			return nil, invalid

@@ -106,10 +106,11 @@ try {
     );
     await preview.close();
   }
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     locale: "en-US",
     viewport: { width: 1240, height: 810 },
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(6500);
   const button = (name) => page.getByRole("button", { name, exact: true });
   const click = async (name) => button(name).first().click();
@@ -127,6 +128,18 @@ try {
   await click("Unlock");
   await button("Add credential").first().waitFor();
   assert.equal(isLocked(), false);
+  await page.reload();
+  await button("Add credential").first().waitFor();
+  const sessionCookie = (await page.context().cookies()).find(
+    (c) => c.name === "keyper_" + port,
+  );
+  assert.ok(sessionCookie?.httpOnly && sessionCookie.sameSite === "Strict");
+  assert.ok(Math.abs(sessionCookie.expires - Date.now() / 1000 - 86400) < 60);
+  const firstRole = await context.newPage();
+  firstRole.setDefaultTimeout(6500);
+  await firstRole.goto(address + "/#new-role");
+  await firstRole.locator("[name=subject]").waitFor();
+  await firstRole.close();
   const sessionClick = async (name) => {
     assert.equal(await dialog.locator("[name=password]").count(), 0);
     await dialog.getByRole("button", { name, exact: true }).click();
@@ -386,8 +399,13 @@ try {
   await click("Close");
   await tab("Settings");
   await page.getByText("Default access", { exact: true }).waitFor();
-  await grant("key.delete", "deny");
-  await grant("key.use", "deny");
+  await grant("key.delete", "ask");
+  await grant("key.use", "ask_no_password");
+  await grant("role.add", "ask");
+  assert.equal(
+    await page.locator('[data-operation="role.add"] button').count(),
+    2,
+  );
   await addSubject("Add role", "codex");
   assert.equal(await page.locator(".permission-guide dd").count(), 4);
   const choices = page.locator('[data-operation="key.use"] [data-mode]');
@@ -395,11 +413,23 @@ try {
   for (const choice of await choices.all()) {
     assert.ok(await choice.getAttribute("title"));
   }
+  assert.equal(await choices.last().isDisabled(), true);
+  assert.equal(
+    await page
+      .locator('[data-operation="key.delete"] [aria-pressed="true"]')
+      .getAttribute("data-mode"),
+    "ask",
+  );
   await grant("action.add", "ask_no_password");
   await grant("key.use", "ask");
   await grant("key.delete", "ask");
   await click("Review changes");
   await dialog.getByText("Apply permissions").waitFor();
+  await dialog.locator("li.grant-warning").first().waitFor();
+  await field("password", pw);
+  await click("Apply permissions");
+  assert.equal(JSON.parse(cli("permissions", "--json")).configured, false);
+  await dialog.getByRole("checkbox").check();
   await field("password", "invalid-test-value");
   await click("Apply permissions");
   await dialog.getByRole("alert").waitFor();
@@ -408,7 +438,7 @@ try {
   await page.getByText("Access settings saved").waitFor();
   assert.equal(
     JSON.parse(cli("permissions", "--json")).permissions["key.use"],
-    "deny",
+    "ask_no_password",
   );
   writeFileSync(file, source.replace("demo.yaml", "codex.new"));
   const request = JSON.parse(
@@ -430,7 +460,10 @@ try {
   const ssh = execFileSync(
     bin,
     ["--role", "codex", "approve", request.ticket],
-    { env: { ...env, SSH_CONNECTION: "test", KEYPER_LANG: "zh" }, encoding: "utf8" },
+    {
+      env: { ...env, SSH_CONNECTION: "test", KEYPER_LANG: "zh" },
+      encoding: "utf8",
+    },
   );
   assert.match(ssh, /机器主人/);
   assert.equal(ssh.trim().split(/\r?\n/).at(-1), ownerCommand);
@@ -457,6 +490,41 @@ try {
   assert.equal(permissions["key.delete"], "ask");
   assert.equal(permissions["action.add"], "ask_no_password");
   assert.equal(permissions["key.read"], "deny");
+  const role = JSON.parse(cli("--role", "codex", "role", "request", "--json"));
+  assert.equal(role.status, "pending");
+  assert.equal(role.reviewUrl, address + "/#role-request=" + role.ticket);
+  const reviewPage = await page.context().newPage();
+  reviewPage.setDefaultTimeout(6500);
+  await reviewPage.goto(role.reviewUrl);
+  const roleDialog = reviewPage.getByRole("dialog");
+  await roleDialog.getByText(role.ticket, { exact: false }).waitFor();
+  await roleDialog.locator("[name=name]").fill("claude");
+  const level = roleDialog.locator('[name="key.use"]');
+  assert.equal(await level.inputValue(), "ask_no_password");
+  assert.equal(await level.locator("[value=allow]").count(), 0);
+  await roleDialog.locator(".grant-warning").waitFor();
+  await roleDialog.getByRole("checkbox").check();
+  await level.selectOption("ask");
+  assert.equal(await roleDialog.getByRole("checkbox").isChecked(), false);
+  assert.equal(await roleDialog.locator(".grant-warning").count(), 0);
+  await roleDialog.locator('[name="role.add"]').selectOption("deny");
+  await roleDialog.getByRole("checkbox").check();
+  await roleDialog.locator("[name=password]").fill(pw);
+  await roleDialog
+    .getByRole("button", { name: "Approve and create role" })
+    .click();
+  await roleDialog.waitFor({ state: "hidden" });
+  await reviewPage.close();
+  const outcome = JSON.parse(
+    cli("--role", "codex", "approvals", "status", role.ticket, "--json"),
+  );
+  assert.equal(outcome.createdRole, "claude");
+  assert.equal(outcome.status, "approved");
+  const child = JSON.parse(
+    cli("--role", "claude", "permissions", "--json"),
+  ).permissions;
+  assert.equal(child["role.add"], "deny");
+  assert.equal(child["key.use"], "ask");
   const deletion = JSON.parse(
     cli("--role", "codex", "delete", "cloud-staging", "--terminal", "--json"),
   );
@@ -510,8 +578,14 @@ try {
   await tab("Settings");
   await page.getByText("Configured", { exact: true }).waitFor();
   await page.locator(".subject").filter({ hasText: "codex" }).click();
-  await grant("key.add", "ask");
-  await grant("key.add", "deny");
+  assert.equal(
+    await page
+      .locator('[data-operation="key.add"] [data-mode="ask"]')
+      .isDisabled(),
+    true,
+  );
+  await grant("key.delete", "deny");
+  await grant("key.delete", "ask");
   assert.equal(await button("Review changes").isDisabled(), true);
   assert.equal(
     await page
@@ -519,6 +593,17 @@ try {
       .getAttribute("data-mode"),
     "ask",
   );
+  await page.locator(".subject").filter({ hasText: "Default role" }).click();
+  await grant("key.use", "deny");
+  await grant("key.use", "allow");
+  await page.locator(".subject").filter({ hasText: "codex" }).click();
+  assert.equal(
+    await page
+      .locator("[data-operation='key.use'] [aria-pressed=true]")
+      .getAttribute("data-mode"),
+    "deny",
+  );
+  await click("Discard changes");
   await page.locator("header .language-picker select").selectOption("zh");
   await page.getByText("权限与审批", { exact: true }).waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -537,6 +622,7 @@ try {
   await page.locator("header .language-picker select").selectOption("zh");
   await click("主题");
   await click("恢复默认");
+  await dialog.getByRole("checkbox").check();
   await sessionClick("恢复默认");
   await page.getByText("默认权限", { exact: true }).waitFor();
   assert.equal(JSON.parse(cli("permissions", "--json")).configured, false);
@@ -546,6 +632,8 @@ try {
     ),
   );
   await click("锁定");
+  await page.getByText("解锁保险箱").waitFor();
+  await page.reload();
   await page.getByText("解锁保险箱").waitFor();
   assert.equal(isLocked(), true);
   assert.throws(() => cli("list", "--json"));

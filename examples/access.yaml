@@ -1,12 +1,14 @@
-# Local roles are independent. Without --role, use default.
+# Default is also the maximum for each named role.
 # Any program under this local account can select a named role.
 # Unlisted operations are denied. Keep secrets out of this file.
 # ask requires a password. ask_no_password still requires human confirmation.
 default:
-  action.add: deny
-  key.use: deny
+  action.add: ask
+  key.use: ask_no_password
+  role.add: ask
 roles:
   codex:
     action.add: ask
     key.use: ask_no_password
     key.delete: deny
+    role.add: ask

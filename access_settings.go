@@ -46,6 +46,7 @@ func (s *State) accessView() accessView {
 		for _, role := range u.Roles {
 			view.Suggested.Roles[role] = grants(role)
 		}
+		view.Suggested.capRoles()
 	}
 	now := time.Now().Unix()
 	for _, t := range s.Tickets {
@@ -105,6 +106,9 @@ func (h *serviceHost) accessSettings(j Job, key []byte, auth string) (any, error
 	if next != nil && j.Digest != accessVersion(next) {
 		return nil, accessChanged
 	}
+	if !j.ConfirmIncrease && s.increasesAccess(next) {
+		return nil, errors.New("Confirm the increased permissions before saving.")
+	}
 	keys, err := h.browserKeys(j.Password, auth)
 	if err != nil {
 		return nil, err
@@ -112,7 +116,7 @@ func (h *serviceHost) accessSettings(j Job, key []byte, auth string) (any, error
 	defer clear(keys)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if !equal(h.browser, auth) || h.v.isLocked() {
+	if !h.browserValid(auth) || h.v.isLocked() {
 		return nil, locked
 	}
 	var result accessView
@@ -128,4 +132,33 @@ func (h *serviceHost) accessSettings(j Job, key []byte, auth string) (any, error
 		return nil, err
 	}
 	return result, nil
+}
+
+// Compare effective rights, including the built-in defaults after a reset.
+// A new name starts with no grants for purposes of this comparison.
+func (s *State) increasesAccess(next *Access) bool {
+	after := State{Access: next}
+	roles := []string{""}
+	if next != nil {
+		for name := range next.Roles {
+			roles = append(roles, name)
+		}
+		if next.Default == nil {
+			return true
+		}
+	}
+	for _, name := range roles {
+		actor := localActor(name)
+		old, _ := s.rights(actor)
+		current, err := after.rights(actor)
+		if err != nil {
+			continue
+		}
+		for _, op := range operations {
+			if stricterMode(old.Permissions[op], current.Permissions[op]) != current.Permissions[op] {
+				return true
+			}
+		}
+	}
+	return false
 }

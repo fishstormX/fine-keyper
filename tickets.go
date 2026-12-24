@@ -18,18 +18,21 @@ type Ticket struct {
 }
 
 type RequestInfo struct {
-	Mode     string `json:"mode,omitempty"`
-	ID       string `json:"id"`
-	Actor    Actor  `json:"actor"`
-	Op       string `json:"op"`
-	Name     string `json:"name"`
-	Status   string `json:"status"`
-	Expires  int64  `json:"expires"`
-	Snapshot string `json:"snapshot"`
+	CreatedRole string `json:"createdRole,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	ID          string `json:"id"`
+	Actor       Actor  `json:"actor"`
+	Op          string `json:"op"`
+	Name        string `json:"name"`
+	Status      string `json:"status"`
+	Expires     int64  `json:"expires"`
+	Snapshot    string `json:"snapshot"`
 }
 
 type Inspection struct {
-	Item *Credential `json:"item,omitempty"`
+	RequesterGrants Grants      `json:"requesterGrants,omitempty"`
+	DefaultGrants   Grants      `json:"defaultGrants,omitempty"`
+	Item            *Credential `json:"item,omitempty"`
 	RequestInfo
 	Review *Review           `json:"review,omitempty"`
 	Inputs map[string]string `json:"inputs,omitempty"`
@@ -53,6 +56,11 @@ func (s *State) attribute(info RequestInfo, reviewer string) {
 func (s *State) snapshot(op, name string, j Job) (string, error) {
 	var value any
 	switch op {
+	case roleAdd:
+		if s.Access == nil || s.Access.Default == nil {
+			return "", forbidden
+		}
+		value = *s.Access.Default
 	case "key.use", "action.add", "action.delete", "action.disable":
 		b, ok := s.Actions[name]
 		if !ok {
@@ -155,6 +163,13 @@ func (s *State) inspect(t Ticket) (Inspection, error) {
 		return out, stale
 	}
 	switch info.Op {
+	case roleAdd:
+		out.DefaultGrants = *s.Access.Default
+		rights, err := s.rights(info.Actor)
+		if err != nil || rights.Permissions[roleAdd] != ask {
+			return out, forbidden
+		}
+		out.RequesterGrants = rights.Permissions
 	case "action.add", "key.use":
 		r, err := s.review(info.Name, s.Actions[info.Name].Source)
 		if err != nil {
@@ -224,6 +239,15 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 		return info, passwordRequired
 	}
 	switch info.Op {
+	case roleAdd:
+		if !owner || !j.passwordVerified || rights.Permissions[roleAdd] != ask {
+			return info, forbidden
+		}
+		if err = s.Access.createRole(j.Name, j.RoleGrants); err != nil {
+			return info, err
+		}
+		t.Info.CreatedRole = j.Name
+		t.Info.Name = j.Name
 	case "key.use":
 		if view.Review.Type != "http" && (j.Confirm != info.Name || len(view.Review.Inject) > 0 && !j.AllowPlaintext) {
 			return info, forbidden
@@ -373,6 +397,16 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			}
 			result, err = s.decide(j, a.ID, owner, key)
 			return err
+		case "role.request":
+			if rights.Permissions[roleAdd] != ask || j.Name != "" || j.RoleGrants != nil || j.Access != nil || j.Ticket != "" {
+				return forbidden
+			}
+			info, e := s.queue(a, roleAdd, Job{})
+			if e != nil {
+				return e
+			}
+			result = v.roleDecision(info)
+			return nil
 		case "action.request":
 			result, err = s.proposal(a, rights, j.Source)
 			return err
@@ -382,7 +416,7 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 		if op == "run" {
 			op = "key.use"
 		}
-		if !slices.Contains(operations, op) || op == "action.add" || !validName.MatchString(j.Name) {
+		if !slices.Contains(operations, op) || op == "action.add" || op == roleAdd || !validName.MatchString(j.Name) {
 			return forbidden
 		}
 		mode := rights.Permissions[op]

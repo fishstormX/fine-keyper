@@ -351,3 +351,30 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.levels button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+.grant-row[data-operation="role.add"] .levels {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dialog .grant-warning,
+.access-confirm .grant-warning {
+  color: var(--bad);
+  font-weight: 650;
+}
+.role-grants {
+  display: grid;
+  gap: 8px;
+}
+.role-grants label {
+  grid-template-columns: 1fr minmax(0, 55%);
+  align-items: center;
+}
+.role-grants select {
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
+  padding: 7px;
+}

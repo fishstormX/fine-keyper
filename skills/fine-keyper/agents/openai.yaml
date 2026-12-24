@@ -1,4 +1,4 @@
 interface:
   display_name: "Fine Keyper"
-  short_description: "Check role permissions and use approved local actions"
-  default_prompt: "Use $fine-keyper with my assigned role or find a matching named role. Ask me to choose or create one if needed. Use the default only with my explicit consent. You may run keyper approve ID to open my review. Leave the decision to me."
+  short_description: "Connect providers and use API keys without sharing secrets"
+  default_prompt: "Use $fine-keyper to check my role and existing actions before connecting this provider. Leave credential entry and approval decisions to me."

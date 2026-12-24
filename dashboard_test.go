@@ -8,17 +8,17 @@ import (
 )
 
 func TestRoleOnlyAccess(t *testing.T) {
-	cfg, err := parseAccess("default: {key.delete: deny, key.use: allow}\nroles:\n  codex: {key.delete: ask}\n")
+	cfg, err := parseAccess("default: {key.delete: ask_no_password, key.use: allow}\nroles:\n  codex: {key.delete: ask}\n")
 	must(t, err)
 	s := State{Access: cfg}
 	r, err := s.rights(localActor("codex"))
 	must(t, err)
 	if r.Permissions["key.delete"] != ask || r.Permissions["key.use"] != deny || r.Permissions["key.read"] != deny || r.Reviewer {
-		t.Fatal("named role must stand alone")
+		t.Fatal("named role must not inherit omitted operations")
 	}
 	r, err = s.rights(localActor(""))
 	must(t, err)
-	if r.Permissions["key.delete"] != deny || r.Permissions["key.use"] != allow {
+	if r.Permissions["key.delete"] != askNoPassword || r.Permissions["key.use"] != allow {
 		t.Fatal("wrong default")
 	}
 	for _, a := range []Actor{localActor("unknown"), {ID: "other", Role: "codex"}} {
@@ -35,7 +35,7 @@ func TestRoleOnlyAccess(t *testing.T) {
 	must(t, err)
 	s.Access = old
 	migrated := s.accessView().Suggested
-	if migrated == nil || len(*migrated.Default) != 0 || migrated.Roles["codex"]["key.delete"] != ask {
+	if migrated == nil || len(*migrated.Default) != 0 || migrated.Roles["codex"]["key.delete"] != deny {
 		t.Fatal("unsafe migration")
 	}
 }

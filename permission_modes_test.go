@@ -38,7 +38,7 @@ func TestReviewModes(t *testing.T) {
 		}
 	}
 	v, k := setup(t)
-	cfg, err := parseAccess("default: {}\nroles:\n  codex: {key.delete: ask, action.add: ask, key.disable: ask_no_password, key.enable: allow}\n")
+	cfg, err := parseAccess("default: {key.delete: ask, action.add: ask, key.disable: ask_no_password, key.enable: allow}\nroles:\n  codex: {key.delete: ask, action.add: ask, key.disable: ask_no_password, key.enable: allow}\n")
 	must(t, err)
 	must(t, v.change(k[:32], func(s *State) error { s.Access = cfg; return nil }))
 	h := serviceHost{v: v, ep: endpoint{Token: "cli"}}

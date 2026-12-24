@@ -6,9 +6,9 @@
 
 We recommend creating roles and managing permissions yourself in the dashboard or CLI. Your agent can launch the local dashboard with `keyper ui` or `keyper ui start`, then leave sign-in and setup to you. Before acting, the agent should name its role and check its permissions. If that role is missing or lacks permission, the agent should stop and leave configuration changes to you.
 
-**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If none fits, ask the user to create or assign one. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
+**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If none fits, offer the owner a role setup link or request a new role with permission. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
 
-A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task.” The CLI checks **only** that role. With no `--role` it checks **Default role**. Unknown names and missing grants are denied. Any process using the same local account can select any role. Use separate OS accounts and vaults to isolate mutually untrusted clients.
+A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task.” Each permission is limited by the same operation on the default role. With no `--role` it checks **Default role**. Unknown names and missing grants are denied. Any process using the same local account can select any role. Use separate OS accounts and vaults to isolate mutually untrusted clients.
 
 ## Configure permissions in the dashboard
 
@@ -16,10 +16,21 @@ The dashboard and CLI use the same configuration. Update all binaries and restar
 
 1. Sign in to `keyper ui`. Under **Settings → Access & approvals**, choose **Default role** to configure calls without a role.
 2. Set the permission for each operation. To require approval on every run, set **Use a key** to **Ask for approval** or **Passwordless approval**. This is separate from approving an action version.
-3. Click **+** to add `codex`. Each new role starts with every operation denied. Choose its permissions independently.
+3. Click **+** to add `codex`. New roles copy the default grants. Reduce them as needed. Lowering a default reduces any higher grants. Raising a default never restores them automatically.
 4. Click **Review changes**, check the affected tickets and save. With **Verify each dashboard change** enabled, enter the vault password. This switch defaults to off and always requires the password to change. It covers dashboard changes, runs and Manual reveals. Either explicit role approval mode takes precedence when granting a ticket. CLI authentication is separate. Owner-mode `keyper add` asks for the vault password and then each credential field value. `keyper action create` and `keyper action import` still require the vault password.
 
 Applying changes or using **Restore defaults** replaces the whole configuration, cancels outstanding tickets, turns outstanding proposals into drafts and revokes policy approvals. Manual approvals remain subject to the new use permissions. Restoring defaults removes all assignments.
+
+The permission order is `deny < ask < ask_no_password < allow`. The dashboard highlights each increase and requires explicit confirmation before saving, including when restoring defaults expands access. Older named roles above the ceiling are capped on read. YAML with excessive grants is rejected. Browser sign-in lasts up to 24 hours across tabs and reloads. Locking, a new login or restarting the service invalidates it.
+
+## Let an agent request a role
+
+1. In Settings, enable **Request a new role** for both the default and requesting role. Only `deny` (also the omitted value) and `ask` are valid. The legacy `users` format cannot delegate role creation.
+2. The agent runs `keyper --role codex role request --json` once. Keep the ticket and give the owner its `reviewUrl`. If necessary, a local keyring-backed request starts the dashboard without opening a browser. A local link must be opened on the machine running the service.
+3. The owner opens the link or selects the ticket under **Pending approvals**. Check the requester and ticket. Choose a unique name, review or reduce each default permission, check the confirmation box and enter the vault password. A new role can exceed the requester's own grants up to the default ceiling. The link carries no authorization. A private terminal also supports `keyper approvals approve ID --terminal` with the full default grants.
+4. The agent runs `keyper --role codex approvals status ID --json` with the original identity. After approval, `createdRole` contains the name. Check effective permissions before using it. The ticket lasts 15 minutes. Use `--wait` only if the owner already has access to the queue.
+
+For first-time setup, append `/#new-role` to the running dashboard URL. This opens a blank form for the owner. No permission is granted by opening it. An agent needs explicit consent to request as the default role.
 
 ## Configure permissions from the CLI
 
@@ -34,10 +45,11 @@ keyper --role codex permissions key.use --json
 
 The [example](../examples/access.yaml) uses a top-level `default` map and a `roles` map. The service binds local access to the OS identity applying the configuration. No role can grant `key.read` or reviewer privileges.
 
-**Existing installations.** Older `users` configurations retain their original account ceilings and reviewer assignments until replaced. The dashboard previews the effective permissions for the local account and its assigned roles. Saving that preview converts the configuration and removes other accounts and reviewers. Keep the `users` format for cross-account access. Do not combine `users` with `default`.
+**Existing installations.** Older `users` configurations retain their original account ceilings and reviewer assignments until replaced. The dashboard previews the local account as default and caps the converted roles accordingly. With `require_role` the suggested default denies every operation. Saving that preview converts the configuration and removes other accounts and reviewers. Keep the `users` format for cross-account access. Do not combine `users` with `default`.
 
 | Operation | CLI | Scope |
 | --- | --- | --- |
+| `role.add` | `role request` | Request a role for owner approval |
 | `action.add` | `action request FILE` | New action only. Never replaces existing content |
 | `action.delete`, `action.disable` | `action delete NAME`, `action disable NAME` | Remove an action or revoke its approval |
 | `key.use` | `run NAME` | Run an already approved snapshot |

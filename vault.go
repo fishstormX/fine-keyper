@@ -33,6 +33,7 @@ var b64 = base64.RawURLEncoding
 
 type Vault struct {
 	uiPort       int
+	reviewBase   string
 	noOpen       bool
 	dialog       dialogFunc
 	purpose      string
@@ -310,6 +311,7 @@ func (v *Vault) read(key []byte) (State, int, error) {
 	err = json.Unmarshal(raw, &s)
 	if err == nil {
 		s.expire(time.Now().Unix())
+		s.Access.capRoles()
 	}
 	return s, rev, err
 }

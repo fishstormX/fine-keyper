@@ -47,6 +47,7 @@ func TestAccessSettingsOwner(t *testing.T) {
 		t.Fatal("missing reauthentication")
 	}
 	proposal.Password = pass
+	proposal.ConfirmIncrease = true
 	spec.Roles["codex"]["key.use"] = allow
 	if _, err = h.api(proposal, h.browser); !errors.Is(err, accessChanged) {
 		t.Fatal("preview not bound")
@@ -83,6 +84,7 @@ func TestAccessSettingsOwner(t *testing.T) {
 		t.Fatal("missing reset confirmation")
 	}
 	reset.Confirm = "reset"
+	reset.ConfirmIncrease = true
 	if call(reset).Access != nil || v.configured() {
 		t.Fatal("reset failed")
 	}

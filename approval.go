@@ -251,6 +251,8 @@ func (s *State) policy(j Job) error {
 }
 
 type Decision struct {
+	ReviewURL    string `json:"reviewUrl,omitempty"`
+	CreatedRole  string `json:"createdRole,omitempty"`
 	Next         string `json:"next,omitempty"`
 	OwnerCommand string `json:"ownerCommand,omitempty"`
 	Message      string `json:"message,omitempty"`

@@ -21,7 +21,7 @@ const (
 
 func needsReview(mode string) bool { return mode == ask || mode == askNoPassword }
 
-// Only the legacy users format intersects the account and role grants.
+// Missing or invalid grants fail closed at either level.
 func stricterMode(account, role string) string {
 	for _, mode := range []string{account, role} {
 		if mode != allow && !needsReview(mode) {
@@ -37,7 +37,7 @@ func stricterMode(account, role string) string {
 	return allow
 }
 
-var operations = []string{"action.add", "action.delete", "action.disable", "key.add", "key.update", "key.delete", "key.enable", "key.disable", "key.use"}
+var operations = []string{"action.add", "action.delete", "action.disable", "key.add", "key.update", "key.delete", "key.enable", "key.disable", "key.use", roleAdd}
 var forbidden = errors.New("permission denied")
 
 type Grants map[string]string
@@ -90,6 +90,9 @@ func resolveAccess(c Access) (*Access, error) {
 	}
 	check := func(g Grants) error {
 		for op, mode := range g {
+			if op == roleAdd && mode != deny && (c.Default == nil || mode != ask) {
+				return errRoleMode
+			}
 			if !slices.Contains(operations, op) || mode != allow && !needsReview(mode) && mode != deny {
 				return errors.New("unknown permission or mode; use deny, ask, ask_no_password or allow")
 			}
@@ -111,6 +114,11 @@ func resolveAccess(c Access) (*Access, error) {
 		}
 		if err := check(*c.Default); err != nil {
 			return nil, err
+		}
+		for role, grants := range c.Roles {
+			if err := withinDefault(role, grants, *c.Default); err != nil {
+				return nil, err
+			}
 		}
 		// Explicit role selection never grants access across OS accounts.
 		id := localActor("").ID
@@ -150,8 +158,7 @@ func resolveAccess(c Access) (*Access, error) {
 	return &c, nil
 }
 
-// Resolve exactly one role. Preserve the old account ceiling only for
-// unconverted users-based configurations, including delegated reviewers.
+// Intersect selected grants with default, or the legacy account ceiling.
 func (s *State) rights(a Actor) (Rights, error) {
 	r := Rights{Actor: a, Configured: s.Access != nil, Permissions: Grants{"key.read": deny}}
 	if a.ID == "" {
@@ -183,8 +190,11 @@ func (s *State) rights(a Actor) (Rights, error) {
 				return r, forbidden
 			}
 		}
-		for op, mode := range grants {
-			r.Permissions[op] = mode
+		for _, op := range operations {
+			mode := stricterMode((*s.Access.Default)[op], grants[op])
+			if op != roleAdd || mode == ask {
+				r.Permissions[op] = mode
+			}
 		}
 		return r, nil
 	}
@@ -197,6 +207,9 @@ func (s *State) rights(a Actor) (Rights, error) {
 	}
 	r.Reviewer = u.Reviewer && a.Role == ""
 	for op, mode := range u.Permissions {
+		if op == roleAdd {
+			continue
+		}
 		if a.Role != "" {
 			mode = stricterMode(mode, s.Access.Roles[a.Role][op])
 		}
