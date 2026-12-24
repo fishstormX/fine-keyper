@@ -62,4 +62,6 @@ If you need a new binding, check only credential metadata with `keyper --role RO
 
 `--json` controls output only. `--terminal` suppresses native dialogs. Never pipe remote data into a shell. Summarize relevant results and check uncertain writes before retrying.
 
+If a Windows dialog is missing, check `windows_dialog` in `keyper doctor --json` from the same session. `ready` checks local form creation only. A service may run in a different session or with `--terminal`. Keep the existing ticket and follow the owner handoff. Never automate the dialog or enter secrets.
+
 Initiate setup when the task needs it. Only attempt destructive operations such as deletion when the user explicitly requests that exact target and permissions allow it. Leave secret entry to the owner. Never use `--owner` or `--reviewer`. Never decide a ticket, import actions, edit access settings, manage policies, automate confirmation or access a browser session. Do not use `get`, print the environment, read keyring files, edit bindings or ask for secrets in chat. Actions marked `plaintext: true` include trusted commands and Python scripts with `inject`. Only run one if the user specifically intends that program or script to run. Never supply `secrets` as an input. If the vault is locked or no matching action is approved, follow [the recovery guide](references/usage.md).

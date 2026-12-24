@@ -114,6 +114,15 @@ On macOS and Windows, `keyper init` opens one secure window with two password fi
 
 Use `--terminal` to skip windows. SSH, headless sessions, Windows services and Server Core also skip them. If native input is unavailable, Keyper requires a hidden interactive terminal prompt and refuses piped passwords. A service started with `--terminal` stays in terminal mode. `--json` only changes output formatting. Secure input and approval dialogs work the same way even when stdout is redirected. Use `--json --terminal` to receive structured output without windows. Commands that require a password still need an interactive terminal in this mode.
 
+<a id="windows-dialogs"></a>
+
+**Windows dialog diagnostics** — Run `keyper doctor --json` in the same session. The `windows_dialog` field reports on the local CLI. If a service handles approvals, check its session and startup flags separately.
+
+- `ready` means the desktop is accessible and PowerShell built the masked form without showing it. Approval still depends on the request type and permissions.
+- `ssh`, `terminal`, `session_zero`, `no_desktop_edition` or `no_input_desktop` mean the session skips dialogs. Use a signed-in, unlocked desktop without `--terminal`.
+- `powershell_missing` or `dialog_helper_failed` means Windows PowerShell or the WinForms helper was unavailable. Check local application restrictions.
+- `session_check_failed`, `installation_check_failed` or `desktop_check_failed` means Keyper could not verify the session, Windows edition or native desktop APIs.
+
 ```sh
 keyper --role codex approvals status ID --json
 keyper --role codex run github.example --ticket ID --json

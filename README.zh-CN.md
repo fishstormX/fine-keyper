@@ -71,6 +71,8 @@ keyper ui
 
 macOS 和 Windows 默认在同一个安全窗口设置并确认口令。加 `--terminal` 可使用终端隐藏输入。Linux 桌面可使用 Zenity。SSH 和无桌面会话使用终端隐藏输入。
 
+Windows 没有弹窗时，在同一个会话中执行 `keyper doctor --json`，查看 `windows_dialog`。该检查会检测当前桌面并尝试创建密码框，不显示窗口。详见 [Windows 弹窗诊断](docs/access.zh-CN.md#windows-dialogs)。
+
 使用至少 12 个字符的独立密码，请自行妥善保存，无法重置。图形桌面下，`keyper ui` 和 `keyper ui start` 均会自动打开[本机管理面板](http://127.0.0.1:17861)。用 `--no-open` 跳过浏览器，用 `--port 17862` 指定其他端口。SSH 或无桌面时只打印地址。前台模式需要保持终端运行。若不使用系统密钥库，首次初始化改用 `keyper init --manual`。
 
 如果希望关掉终端后继续使用管理面板，可以把前台启动的 `keyper ui` 换成以下命令。

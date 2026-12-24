@@ -14,8 +14,8 @@ export function help() {
   keyper ui status | stop   ` +
     t("Start in background / show URL / stop dashboard") +
     `
-  keyper doctor | version           ` +
-    t("Inspect environment") +
+  keyper doctor [--json] | version  ` +
+    t("Inspect environment") + " (Windows: windows_dialog)" +
     `
   keyper add NAME [--mode managed|manual] [--fields token,username]
                   [--group default] [--tags work,api] [--description TEXT]

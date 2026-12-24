@@ -15,7 +15,7 @@ import {
   version,
   type Fields,
 } from "./common.js";
-import { remote, openPage, secret } from "./desktop.js";
+import { remote, openPage, secret, windowsDialogStatus } from "./desktop.js";
 import { help } from "./help.js";
 import { skills } from "./skills.js";
 import { Vault } from "./vault.js";
@@ -225,7 +225,7 @@ async function main() {
       if (ep) {
         d.reviewUrl = "http://127.0.0.1:" + ep.port + "/#" + page + "=" + id;
         delete d.message;
-        d.opened = !f["no-open"] && openPage(d.reviewUrl);
+        d.opened = !tty && !f["no-open"] && openPage(d.reviewUrl);
       }
     }
     if (!wait || d.prompted) return d;
@@ -245,6 +245,7 @@ async function main() {
       product: "fine-keyper",
       version,
       platform: process.platform,
+      windows_dialog: windowsDialogStatus(tty),
       initialized: v ? !!v.meta : undefined,
       keyring_configured: v ? !!v.meta?.system : undefined,
       locked: !ready,
@@ -287,7 +288,7 @@ async function main() {
         a.port ? Number(a.port) : 17861,
         a.socket,
         tty,
-        !f["no-open"],
+        !tty && !f["no-open"],
       );
     case "unlock":
       return serve(

@@ -71,6 +71,8 @@ The CLI and native dialogs follow the system language. The dashboard follows you
 
 On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux desktops can use Zenity. SSH and headless sessions use hidden terminal input.
 
+On Windows, run `keyper doctor --json` in the same session if no window appears. The `windows_dialog` field checks the local desktop and builds the password form without showing it. See [Windows dialog diagnostics](docs/access.md#windows-dialogs).
+
 Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Both `keyper ui` and `keyper ui start` open [the dashboard](http://127.0.0.1:17861) on a desktop. Use `--no-open` to skip the browser or `--port 17862` to choose a different port. SSH and headless sessions only print the address. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
 
 To keep the dashboard running after closing your terminal, use the following commands instead of the foreground `keyper ui`.

@@ -14,6 +14,7 @@ import {
   t,
   win,
 } from "./common.js";
+import { windowsDesktop, windowsDialogArgs } from "./windows.js";
 import { account } from "./access.js";
 import { expand, parse, providers } from "./action.js";
 import type { inspect } from "./tickets.js";
@@ -28,18 +29,7 @@ const zen = "/usr/bin/zenity";
 function desktop() {
   if (remote) return false;
   if (mac) return command("/bin/launchctl", ["managername"]) === "Aqua";
-  if (win)
-    return (
-      command(shell, [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        String.raw`if ([Environment]::UserInteractive -and (Get-Process -Id $PID).SessionId -gt 0 -and (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').InstallationType -in 'Client','Server') {
-Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class Desk { [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(int a,bool b,int c); }'
-if ([Desk]::OpenInputDesktop(0,$false,257) -ne [IntPtr]::Zero) { 'yes' }
-}`,
-      ]) === "yes"
-    );
+  if (win) return windowsDesktop() === "ready";
   return !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
 }
 export function openPage(url: string) {
@@ -59,7 +49,7 @@ export function openPage(url: string) {
   const p = spawn(exe, win ? ["url.dll,FileProtocolHandler", url] : [url], {
     detached: true,
     stdio: "ignore",
-    windowsHide: true,
+    windowsHide: false,
   });
   p.on("error", () => {});
   p.unref();
@@ -91,6 +81,28 @@ const labels = Object.fromEntries(
     "Click to enter securely",
   ].map((k) => [k, t(k)]),
 );
+export function windowsDialogStatus(tty: boolean) {
+  if (!win) return;
+  if (remote) return "ssh";
+  if (tty) return "terminal";
+  const status = windowsDesktop();
+  if (status !== "ready") return status;
+  if (!existsSync(shell)) return "powershell_missing";
+  try {
+    const result = command(
+      shell,
+      windowsDialogArgs(),
+      JSON.stringify({
+        probe: true,
+        prompt: "Fine Keyper",
+        confirm: true,
+        labels,
+      }),
+    );
+    if (result === "ready") return "ready";
+  } catch {}
+  return "dialog_helper_failed";
+}
 export async function dialog(
   q: Dialog,
   deadline = Date.now() + 120000,
@@ -102,7 +114,9 @@ export async function dialog(
         const child = spawn(exe, args, {
           timeout: Math.max(1, deadline - Date.now()),
           killSignal: "SIGKILL",
-          windowsHide: true,
+          // windowsHide also sets SW_HIDE on the first GUI window.
+          windowsHide: false,
+          cwd: win ? systemDir : undefined,
           stdio: ["pipe", "pipe", "ignore"],
           env: mac
             ? { PATH: "/usr/bin:/bin", HOME: process.env.HOME }
@@ -125,13 +139,7 @@ export async function dialog(
       mac ? "/usr/bin/osascript" : shell,
       mac
         ? ["-l", "JavaScript", "-e", asset("native/dialog.js")]
-        : [
-            "-NoProfile",
-            "-NonInteractive",
-            "-STA",
-            "-Command",
-            asset("native/dialog.ps1"),
-          ],
+        : windowsDialogArgs(),
       JSON.stringify({
         ...q,
         icon: mac ? asset("native/pip.svg") : undefined,

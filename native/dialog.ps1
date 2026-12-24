@@ -1,10 +1,12 @@
 $ErrorActionPreference = 'Stop'
-[Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+# Agent and dashboard processes may have pipes but no console code page.
+$utf8 = [Text.UTF8Encoding]::new($false)
+$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), $utf8)
+$writer = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), $utf8)
+$writer.AutoFlush = $true
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-if (-not [Environment]::UserInteractive) { exit 2 }
-$req = [Console]::In.ReadToEnd() | ConvertFrom-Json
+$req = $reader.ReadToEnd() | ConvertFrom-Json
 $t = $req.labels
 $form = New-Object Windows.Forms.Form
 $form.Text = 'Fine Keyper'
@@ -14,6 +16,17 @@ $form.MinimizeBox = $false
 $form.MaximizeBox = $false
 $form.AutoScaleMode = 'Dpi'
 $form.TopMost = $true
+function Show-KeyperDialog {
+    # Doctor builds the same controls without displaying a window or returning a decision.
+    if ($req.probe -eq $true) {
+        $form.Dispose()
+        $writer.Write('ready')
+        exit 0
+    }
+    if (-not [Environment]::UserInteractive) { exit 2 }
+    $form.Add_Shown({ $form.Activate() })
+    return $form.ShowDialog()
+}
 function Button($name,$x,$y,$decision) {
     $b = New-Object Windows.Forms.Button
     $b.SetBounds($x,$y,105,32)
@@ -65,9 +78,9 @@ if ($req.review) {
         $area = [Windows.Forms.Screen]::FromControl($form).WorkingArea
         $form.Top = [Math]::Max($area.Top, [Math]::Min($form.Top, $area.Bottom - $form.Height))
     })
-    $result = $form.ShowDialog()
+    $result = Show-KeyperDialog
     $choice = switch ($result) { Yes {'approve'} No {'reject'} default {'later'} }
-    [Console]::Write((@{choice=$choice} | ConvertTo-Json -Compress))
+    $writer.Write((@{choice=$choice} | ConvertTo-Json -Compress))
 } else {
     $label = New-Object Windows.Forms.Label
     $label.SetBounds(15,10,435,42)
@@ -93,11 +106,11 @@ if ($req.review) {
     $form.AcceptButton = Button $t.OK 220 $y 'OK'
     $form.CancelButton = Button $t.Cancel 340 $y 'Cancel'
     $form.ActiveControl = $boxes[0]
-    if ($form.ShowDialog() -eq 'OK') {
+    if ((Show-KeyperDialog) -eq 'OK') {
         $values = @($boxes | ForEach-Object { $_.Text })
-        [Console]::Write((@{choice='input';values=$values} | ConvertTo-Json -Compress))
+        $writer.Write((@{choice='input';values=$values} | ConvertTo-Json -Compress))
     } else {
-        [Console]::Write('{"choice":"cancel"}')
+        $writer.Write('{"choice":"cancel"}')
     }
 }
 $form.Dispose()

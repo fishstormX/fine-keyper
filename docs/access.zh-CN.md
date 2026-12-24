@@ -114,6 +114,15 @@ macOS 和 Windows 上，`keyper init` 在同一个安全窗口输入并确认主
 
 使用 `--terminal` 强制走终端。SSH、无桌面会话、Windows 服务和 Server Core 也跳过弹窗。原生输入不可用时自动回退到交互终端隐藏输入，不能通过管道传口令。以 `--terminal` 启动的服务也不会弹窗。`--json` 只控制输出格式。即使重定向标准输出，安全输入和审批弹窗也照常工作。需要 JSON 输出且不弹窗时，使用 `--json --terminal`。此时需要口令的命令仍须在交互终端中执行。
 
+<a id="windows-dialogs"></a>
+
+**Windows 弹窗诊断**　请在发起命令的同一会话运行 `keyper doctor --json`。`windows_dialog` 只检查本地 CLI。如果由服务处理审批，还要核对服务所在的会话和启动参数。
+
+- `ready` 表示能访问交互桌面，PowerShell 已成功创建隐藏输入框。诊断不会显示窗口。是否弹出审批框仍取决于申请类型和权限。
+- `ssh`、`terminal`、`session_zero`、`no_desktop_edition` 或 `no_input_desktop` 表示当前会话跳过弹窗。请在已登录且已解锁的桌面执行，省略 `--terminal`。
+- `powershell_missing` 或 `dialog_helper_failed` 表示 Windows PowerShell 或 WinForms 弹窗程序不可用。请检查本机应用运行限制。
+- `session_check_failed`、`installation_check_failed` 或 `desktop_check_failed` 表示无法验证会话、Windows 版本类型或系统桌面接口。
+
 ```sh
 keyper --role codex approvals status ID --json
 keyper --role codex run github.example --ticket ID --json
