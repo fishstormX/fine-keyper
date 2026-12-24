@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 const version = "0.1.0-dev"
@@ -40,12 +41,14 @@ func usageText() string {
   keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
   keyper access apply FILE.yaml | show | reset
+  keyper role setup --json         ` + tr("Get a local role creation link and a ticket to check the result.") + `
   keyper role request [--role NAME] [--socket PATH] [--wait]  ` + tr("Request a new role. Only the owner can name and approve it.") + `
   keyper roles [--socket PATH]     ` + tr("List available named roles and effective permissions") + `
   keyper permissions [OP] [--role NAME] [--socket PATH]
   keyper approve ID [--role NAME] [--socket PATH]  ` + tr("Request desktop review or show the owner’s terminal command. Never runs the action.") + `
   keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
-  keyper approvals status ID | watch [--popup]  ` + tr("Optional recovery only") + `
+  keyper approvals status ID [--wait --timeout SECONDS]
+  keyper approvals watch [--popup]  ` + tr("Optional recovery only") + `
   keyper audit list [--owner]
   keyper skill install|status|uninstall [--all | --agent NAME]
 ` + strings.Join([]string{
@@ -238,6 +241,17 @@ func cli(a []string) (any, error) {
 	case "access":
 		return v.configure(a[1:])
 	case "role":
+		if name == "setup" {
+			if len(a) != 2 || scoped || o.wait != 0 {
+				return nil, invalid
+			}
+			if _, ok := v.running(); !ok {
+				if _, err := v.dashboard([]string{"start", "--no-open"}, o); err != nil {
+					return nil, err
+				}
+			}
+			return v.local(Job{Op: "role.setup"})
+		}
 		if len(a) != 2 || name != "request" {
 			return nil, invalid
 		}
@@ -266,6 +280,12 @@ func cli(a []string) (any, error) {
 		}
 		return r, nil
 	case "approvals":
+		if name == "status" && o.wait > 0 {
+			if len(a) != 3 {
+				return nil, invalid
+			}
+			return v.waitForStatus(a[2], time.Now().Add(o.wait))
+		}
 		return v.approvals(a[1:])
 	case "ui":
 		return v.dashboard(a[1:], o)

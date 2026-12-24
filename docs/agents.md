@@ -25,7 +25,7 @@ Use Fine Keyper from the first mention of provider setup, login, API credentials
 
 For example, if the user assigns `codex`, start with `keyper --role codex permissions --json`. Keep `--role codex` and any assigned trusted `--socket PATH` on all vault commands, including retries. If the role is missing or the operation is denied, stop and tell the user. Never change or drop the role to gain access.
 
-**Requesting a role.** Check `permissions role.add` under the assigned role. With `ask`, run `keyper --role codex role request --json` once and pass the owner the `reviewUrl` and ticket. Only the owner can name the role, reduce its default grants and approve with the vault password. Use `keyper --role codex approvals status ID --json` with the original identity to obtain `createdRole` after approval. State the new name and verify its permissions. For first-time setup without an eligible role, share the local `keyper ui status --json` URL with `/#new-role` appended. Leave the form to the owner.
+**Requesting a role.** Check `permissions role.add` under the assigned role. With `ask`, run `keyper --role codex role request --json` once and pass the owner the `reviewUrl` and ticket. Only the owner can name the role, reduce its default grants and approve with the vault password. Use `keyper --role codex approvals status ID --json` with the original identity to obtain `createdRole` after approval. State the new name and verify its permissions. For unassigned local setup, run `keyper role setup --json` once. Immediately send the user the exact `reviewUrl` and `ticket`. Wait with `keyper approvals status ID --wait --timeout 300 --json`, then read `createdRole`. Keep the original ID on timeout. Never use a static URL, fill out the form or ask the owner to repeat the name. Setup does not permit business operations as default or retries after a denial.
 
 **You may open the local dashboard** with `keyper ui start` or `keyper ui` without role flags. Hand control to the user. They sign in and manage roles in **Settings → Access & approvals** or via the CLI. Never use the browser session or change access settings yourself. Recheck permissions after the user finishes.
 
@@ -57,7 +57,7 @@ Use `keyper --role codex run NAME --wait --timeout 300 --json`. A pending respon
 
 例如，用户指定 `codex` 时，先执行 `keyper --role codex permissions --json`。后续申请、查询、运行和重试均保留 `--role codex` 和用户指定的可信 `--socket PATH`。角色不存在或权限不足时，停止并告知用户缺少哪项权限，不能换角色或退回缺省角色重试。
 
-**Agent 可以申请新角色。** 用已分配角色查询 `permissions role.add`。结果为 `ask` 时，执行一次 `keyper --role codex role request --json`，把 `reviewUrl` 和票号交给用户。用户亲自命名、核对或收紧缺省权限，输入保险箱密码批准。Agent 用原身份执行 `keyper --role codex approvals status ID --json`，获批后读取 `createdRole`，说明新角色名并复查权限。首次使用没有可申请的角色时，可以在 `keyper ui status --json` 返回的本机地址后追加 `/#new-role` 交给用户，不能代填。
+**Agent 可以申请新角色。** 用已分配角色查询 `permissions role.add`。结果为 `ask` 时，执行一次 `keyper --role codex role request --json`，把 `reviewUrl` 和票号交给用户。用户亲自命名、核对或收紧缺省权限，输入保险箱密码批准。Agent 用原身份执行 `keyper --role codex approvals status ID --json`，获批后读取 `createdRole`，说明新角色名并复查权限。本机尚未分配角色时，执行一次 `keyper role setup --json`，立即将完整的 `reviewUrl` 和 `ticket` 发给用户。随后用 `keyper approvals status ID --wait --timeout 300 --json` 等待，获批后读取 `createdRole`。超时继续用原票号查询。不要拼静态链接、代填或让用户回传角色名。此流程不授权使用缺省角色执行业务操作，拒绝后禁止换路径重试。
 
 **Agent 可以打开本机管理页。** 运行 `keyper ui start` 或 `keyper ui` 时不带角色参数。打开后交给用户登录，由用户本人通过「设置 → 权限与审批」或命令行创建角色和管理权限。Agent 不得操作浏览器会话或自行授权。用户配置完成后，重新检查权限。
 

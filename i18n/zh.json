@@ -423,5 +423,9 @@
   "Sign-in lasts up to 24 hours in this browser. Lock before leaving this device.": "此浏览器登录最长有效 24 小时。离开设备前请锁定保险箱。",
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "关闭验证后，会话结束前，任何使用此浏览器的人都可以修改权限和查看手动凭据。",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "请输入 keyper init 时设置的密码。此浏览器登录最长有效 24 小时。",
-  "More access than the requesting role": "以下权限高于申请方，请重点核对"
+  "More access than the requesting role": "以下权限高于申请方，请重点核对",
+  "Get a local role creation link and a ticket to check the result.": "生成本机角色创建链接及可查询结果的票号。",
+  "The agent can now retrieve this role name with its ticket.": "角色已创建，Agent 可凭原票号取得角色名。",
+  "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "批准后，Agent 可凭此票号获取新角色名。请先核对票号。",
+  "Unassigned": "尚未分配"
 }

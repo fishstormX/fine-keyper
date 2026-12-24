@@ -19,6 +19,10 @@ const (
 	deny          = "deny"
 )
 
+func builtInGrants() Grants {
+	return Grants{"key.use": allow, "action.add": askNoPassword}
+}
+
 func needsReview(mode string) bool { return mode == ask || mode == askNoPassword }
 
 // Missing or invalid grants fail closed at either level.
@@ -172,8 +176,9 @@ func (s *State) rights(a Actor) (Rights, error) {
 			return r, forbidden
 		}
 		r.User = "self"
-		r.Permissions["key.use"] = allow
-		r.Permissions["action.add"] = askNoPassword
+		for op, mode := range builtInGrants() {
+			r.Permissions[op] = mode
+		}
 		return r, nil
 	}
 	name, ok := s.Access.IDs[a.ID]

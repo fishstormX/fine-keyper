@@ -513,7 +513,9 @@ try {
   await roleDialog
     .getByRole("button", { name: "Approve and create role" })
     .click();
-  await roleDialog.waitFor({ state: "hidden" });
+  await roleDialog
+    .getByText("The agent can now retrieve this role name", { exact: false })
+    .waitFor();
   await reviewPage.close();
   const outcome = JSON.parse(
     cli("--role", "codex", "approvals", "status", role.ticket, "--json"),
@@ -637,6 +639,54 @@ try {
   await page.getByText("解锁保险箱").waitFor();
   assert.equal(isLocked(), true);
   assert.throws(() => cli("list", "--json"));
+  // No configured roles and the vault is locked. The dashboard must keep
+  // the exact ticket across login, review, and the final CLI status read.
+  const setup = JSON.parse(cli("role", "setup", "--json"));
+  assert.equal(setup.status, "pending");
+  assert.equal(setup.reviewUrl, address + "/#new-role=" + setup.ticket);
+  const setupStatus = () =>
+    JSON.parse(cli("approvals", "status", setup.ticket, "--json"));
+  assert.equal(setupStatus().status, "pending");
+  const waiting = spawn(
+    bin,
+    [
+      "approvals",
+      "status",
+      setup.ticket,
+      "--json",
+      "--wait",
+      "--timeout",
+      "60",
+    ],
+    { env, stdio: ["ignore", "pipe", "pipe"] },
+  );
+  let feedback = "";
+  waiting.stdout.on("data", (data) => {
+    feedback += data;
+  });
+  const completed = once(waiting, "close");
+  await page.goto(setup.reviewUrl);
+  await page.locator(".language-picker select").selectOption("en");
+  await field("password", pw);
+  await click("Unlock");
+  await dialog.getByText(setup.ticket, { exact: false }).waitFor();
+  await field("name", "local-agent");
+  await dialog.locator('[name="key.use"]').selectOption("ask");
+  await dialog.getByRole("checkbox").check();
+  await confirm("Approve and create role");
+  await dialog
+    .getByText("The agent can now retrieve this role name", { exact: false })
+    .waitFor();
+  assert.equal(setupStatus().status, "approved");
+  assert.equal(setupStatus().createdRole, "local-agent");
+  assert.equal((await completed)[0], 0);
+  assert.equal(JSON.parse(feedback).createdRole, "local-agent");
+  assert.equal(JSON.parse(feedback).id, setup.ticket);
+  assert.equal(
+    JSON.parse(cli("--role", "local-agent", "permissions", "--json"))
+      .permissions["key.use"],
+    "ask",
+  );
   console.log("Dashboard and CLI integration passed");
 } finally {
   await browser?.close();

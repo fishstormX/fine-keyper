@@ -207,6 +207,7 @@ type endpoint struct {
 	SourceCheck     bool
 }
 type serviceHost struct {
+	setupLinks   map[string]RequestInfo
 	v            *Vault
 	ep           endpoint
 	mu           sync.Mutex
@@ -295,6 +296,20 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 	if j.Op == "lock" {
 		return nil, h.lock()
 	}
+	if !ui && j.Op == "role.setup" {
+		return h.setupLink(j)
+	}
+	if !ui && j.Role == "" && strings.TrimPrefix(j.Op, "scoped.") == "approval.status" {
+		h.mu.Lock()
+		link, exists := h.setupLinks[j.Ticket]
+		h.mu.Unlock()
+		if exists {
+			if link.Expires <= time.Now().Unix() {
+				link.Status = "expired"
+			}
+			return link, nil
+		}
+	}
 	key := h.active()
 	defer clear(key)
 	if len(key) != 32 || h.v.isLocked() {
@@ -324,6 +339,8 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 		return nil, locked
 	}
 	switch j.Op {
+	case "role.setup.open":
+		return h.openSetup(j.Ticket, key, auth)
 	case "approval.show":
 		s, _, err := h.v.read(key)
 		if err != nil {
@@ -600,7 +617,7 @@ func (v *Vault) local(j Job) (any, error) {
 func (v *Vault) dispatch(j Job) (any, error) {
 	if e, ok := v.running(); ok && j.Op != "review" {
 		// CLI RPC never transports a password or accepts administrative writes.
-		if j.Password != "" || !clientOperation(j.Op) && j.Op != "lock" {
+		if j.Password != "" || !clientOperation(j.Op) && j.Op != "lock" && j.Op != "role.setup" {
 			return nil, locked
 		}
 		if j.Role != "" || j.Ticket != "" {

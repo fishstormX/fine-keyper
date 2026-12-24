@@ -18,6 +18,7 @@ type Ticket struct {
 }
 
 type RequestInfo struct {
+	Setup       bool   `json:"setup,omitempty"`
 	CreatedRole string `json:"createdRole,omitempty"`
 	Mode        string `json:"mode,omitempty"`
 	ID          string `json:"id"`
@@ -30,6 +31,7 @@ type RequestInfo struct {
 }
 
 type Inspection struct {
+	EnableAccess    bool        `json:"enableAccess,omitempty"`
 	RequesterGrants Grants      `json:"requesterGrants,omitempty"`
 	DefaultGrants   Grants      `json:"defaultGrants,omitempty"`
 	Item            *Credential `json:"item,omitempty"`
@@ -57,10 +59,10 @@ func (s *State) snapshot(op, name string, j Job) (string, error) {
 	var value any
 	switch op {
 	case roleAdd:
-		if s.Access == nil || s.Access.Default == nil {
+		if s.Access != nil && s.Access.Default == nil {
 			return "", forbidden
 		}
-		value = *s.Access.Default
+		value = s.roleDefaults()
 	case "key.use", "action.add", "action.delete", "action.disable":
 		b, ok := s.Actions[name]
 		if !ok {
@@ -115,6 +117,12 @@ func (s *State) expire(now int64) {
 }
 
 func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
+	info := RequestInfo{ID: hex.EncodeToString(random(12)), Actor: a, Op: op, Name: j.Name, Status: "pending", Expires: time.Now().Unix() + 900}
+	return s.enqueueTicket(info, j)
+}
+
+func (s *State) enqueueTicket(info RequestInfo, j Job) (RequestInfo, error) {
+	op := info.Op
 	fp, err := s.snapshot(op, j.Name, j)
 	if err != nil {
 		return RequestInfo{}, err
@@ -132,7 +140,7 @@ func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
 	if len(s.Tickets) >= 256 {
 		return RequestInfo{}, errors.New("approval queue full")
 	}
-	info := RequestInfo{ID: hex.EncodeToString(random(12)), Actor: a, Op: op, Name: j.Name, Status: "pending", Expires: now + 900, Snapshot: fp}
+	info.Snapshot = fp
 	s.Tickets[info.ID] = Ticket{Info: info, Payload: j}
 	s.trace("approval.pending", info, "")
 	return info, nil
@@ -142,7 +150,9 @@ func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
 // created before the four-level permissions model. Never trust client modes.
 func (s *State) reviewInfo(info RequestInfo) RequestInfo {
 	info.Mode = ""
-	if s.Access != nil {
+	if info.Setup {
+		info.Mode = ask
+	} else if s.Access != nil {
 		if r, err := s.rights(info.Actor); err == nil {
 			info.Mode = r.Permissions[info.Op]
 		}
@@ -164,7 +174,14 @@ func (s *State) inspect(t Ticket) (Inspection, error) {
 	}
 	switch info.Op {
 	case roleAdd:
-		out.DefaultGrants = *s.Access.Default
+		out.DefaultGrants = s.roleDefaults()
+		if info.Setup {
+			if !s.canSetupRole(info.Actor) {
+				return out, forbidden
+			}
+			out.EnableAccess = s.Access == nil
+			break
+		}
 		rights, err := s.rights(info.Actor)
 		if err != nil || rights.Permissions[roleAdd] != ask {
 			return out, forbidden
@@ -231,6 +248,27 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 	if err != nil {
 		return info, err
 	}
+	if info.Setup {
+		if info.Op != roleAdd || !owner || !j.passwordVerified {
+			return info, passwordRequired
+		}
+		if s.Access == nil {
+			grants := builtInGrants()
+			cfg, e := resolveAccess(Access{Default: &grants})
+			if e != nil {
+				return info, e
+			}
+			pending := s.Tickets
+			s.replaceAccess(cfg)
+			s.Tickets = map[string]Ticket{}
+			for id, old := range pending {
+				if old.Info.Setup {
+					s.Tickets[id] = old
+				}
+			}
+		}
+		return s.finishRole(t, j, who)
+	}
 	rights, err := s.rights(info.Actor)
 	if err != nil || rights.Permissions[info.Op] == deny {
 		return info, forbidden
@@ -243,11 +281,7 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 		if !owner || !j.passwordVerified || rights.Permissions[roleAdd] != ask {
 			return info, forbidden
 		}
-		if err = s.Access.createRole(j.Name, j.RoleGrants); err != nil {
-			return info, err
-		}
-		t.Info.CreatedRole = j.Name
-		t.Info.Name = j.Name
+		return s.finishRole(t, j, who)
 	case "key.use":
 		if view.Review.Type != "http" && (j.Confirm != info.Name || len(view.Review.Inject) > 0 && !j.AllowPlaintext) {
 			return info, forbidden
@@ -266,6 +300,15 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 	if err != nil {
 		return info, err
 	}
+	return s.finish(t, "approved", who), nil
+}
+
+func (s *State) finishRole(t Ticket, j Job, who string) (RequestInfo, error) {
+	if err := s.Access.createRole(j.Name, j.RoleGrants); err != nil {
+		return t.Info, err
+	}
+	t.Info.CreatedRole = j.Name
+	t.Info.Name = j.Name
 	return s.finish(t, "approved", who), nil
 }
 

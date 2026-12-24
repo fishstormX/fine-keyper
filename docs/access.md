@@ -30,7 +30,11 @@ The permission order is `deny < ask < ask_no_password < allow`. The dashboard hi
 3. The owner opens the link or selects the ticket under **Pending approvals**. Check the requester and ticket. Choose a unique name, review or reduce each default permission, check the confirmation box and enter the vault password. A new role can exceed the requester's own grants up to the default ceiling. The link carries no authorization. A private terminal also supports `keyper approvals approve ID --terminal` with the full default grants.
 4. The agent runs `keyper --role codex approvals status ID --json` with the original identity. After approval, `createdRole` contains the name. Check effective permissions before using it. The ticket lasts 15 minutes. Use `--wait` only if the owner already has access to the queue.
 
-For first-time setup, append `/#new-role` to the running dashboard URL. This opens a blank form for the owner. No permission is granted by opening it. An agent needs explicit consent to request as the default role.
+### First role on this machine
+
+An unassigned local agent runs `keyper role setup --json` once, without a role or socket. The dashboard starts if needed. Send the returned `reviewUrl` and `ticket` to the owner, then wait with `keyper approvals status ID --wait --timeout 300 --json`. The owner opens that exact link, signs in, verifies the ticket ID, names the role and approves the grants with a fresh password. On `approved` use `createdRole`. On timeout, query the same ID again. A rejection or expiry ends the flow.
+
+The link expires in 15 minutes. Before it is opened, the ID is kept only by the running dashboard and a restart invalidates it. Once opened after login, the encrypted approval queue tracks the same ticket. Initial approval enables access rules using the built-in limits. This invalidates other pending operations and policy approvals. An explicit `default.role.add: deny` or legacy `users` configuration blocks setup. An omitted grant permits an owner setup link only. Delegated creation still requires `ask`. Setup grants no default-role business access.
 
 ## Configure permissions from the CLI
 

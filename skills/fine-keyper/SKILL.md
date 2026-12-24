@@ -1,6 +1,6 @@
 ---
 name: fine-keyper
-description: Use Fine Keyper first when connecting or testing a provider (OpenRouter, GitHub, cloud APIs), setting up a login, signing requests, using a saved action, or handling API keys, access tokens or other credentials. Trigger even before a key exists or when the user offers one (“I'll give you the key”, “接入 OpenRouter，我会给你 key”, “我有 token”). Check named roles and actions first. Use this skill to request a Keyper role or guide the owner through role creation. Default access requires explicit consent. The user enters credentials locally and decides approvals. Never ask for secrets in chat or output them through CLI commands or Python. Skip public, unauthenticated calls and mock-only work.
+description: Use Fine Keyper first when connecting or testing a provider (OpenRouter, GitHub, cloud APIs), setting up a login, signing requests, using a saved action, or handling API keys, access tokens or other credentials. Trigger even before a key exists or when the user offers one (“I'll give you the key”, “接入 OpenRouter，我会给你 key”, “我有 token”). Check named roles and actions first. For first-time role setup, give the owner a ticketed link and wait for the assigned name. Default access requires explicit consent. The user enters credentials locally and decides approvals. Never ask for secrets in chat or output them through CLI commands or Python. Skip public, unauthenticated calls and mock-only work.
 ---
 
 # Fine Keyper
@@ -15,16 +15,23 @@ Never output a key through a CLI command or Python. Do not print, log, return, e
 ## Identity and permissions
 
 1. **Resolve a named role before any vault operation.** Honor the user's assignment. Otherwise run `keyper roles --json` with the assigned trusted `--socket PATH`, if any. This lists selectable named roles and effective permissions without using the default. Choose a clear match for this agent and task, such as `claude` for Claude Code or `codex` for Codex. A role used by another client is not a fallback. Never choose a role just because it has more access.
-2. If several roles fit, ask the user to choose. If none fits, offer the role setup flow below. If discovery fails, stop and report the problem. **Use the default role only with explicit user consent for this task.** Silence, an empty list, a missing role or a denial never imply consent.
+2. If several roles fit, ask the user to choose. If none fits, offer the role setup flow below. If discovery fails, report the problem and stop business operations. A local owner can still use the setup link while locked. **Use the default role only with explicit user consent for this task.** Silence, an empty list, a missing role or a denial never imply consent.
 3. State the selected role. Check `keyper --role ROLE permissions --json` before listing actions, requesting or running. Replace `ROLE` in all examples with the selected name. Keep the same role and trusted socket through prompts, status checks and retries. Only after explicit consent to use the default, omit `--role` and check `keyper permissions --json`.
 4. If the assigned role is unknown or an operation is denied, stop. Tell the user which role and operation need attention. Never switch roles or grant yourself access. Recheck permissions after the user makes changes.
 
 ### Requesting a role
 
-- For a new role under an authorized identity, check `keyper --role ROLE permissions role.add --json`. Only `ask` permits a request. Run `keyper --role ROLE role request --json` **once**, with no proposed name or permissions. If no role fits, get explicit consent to use the default for this request alone before omitting `--role`. Never use this flow to bypass a denial.
+**No assigned role on this machine.** When helping the user create a role, run `keyper role setup --json` once without `--role` or `--socket`. This local setup command also works before dashboard sign-in. It does not authorize business operations as default. Do not use setup as a fallback for a denied operation.
+
+1. Send the user the exact clickable `reviewUrl` and `ticket` immediately. Never construct a static link or open the form yourself. The owner enters the name, reviews permissions and confirms with their password.
+2. After sharing the link, run `keyper approvals status ID --wait --timeout 300 --json` with the returned ticket ID and no role. On `pending`, reuse the same ID within 15 minutes. Stop on rejection or expiry. Never ask the owner to copy back the name.
+3. On `approved`, read `createdRole`, state the name and check `keyper --role ROLE permissions --json` with that exact role. Do not choose another role.
+
+**Already assigned a role.**
+
+- For a new role under an authorized identity, check `keyper --role ROLE permissions role.add --json`. Only `ask` permits a request. Run `keyper --role ROLE role request --json` **once**, with no proposed name or permissions. Only omit `--role` for a delegated request when the user explicitly authorizes default for this task. Never use this flow to bypass a denial.
 - Give the user the returned `reviewUrl` and `ticket`. The link opens the local review form on the owner's machine. The owner names the role, reviews or reduces the default grants and approves with their password. Never follow the link yourself. Without a link, direct the owner to Pending approvals.
-- Check `keyper --role ROLE approvals status ID --json` under the original identity. Keep the same trusted socket. Stop on rejection or expiry. Once approved, read `createdRole`, state that name and verify its effective permissions before using it for the intended task. Do not repeat the request to obtain its result.
-- For first-time setup, a missing grant or no consent to use default, leave creation to the user. On the local machine use `keyper ui status --json` or `keyper ui start --no-open --json` if stopped. Give the user the returned loopback `url` with `/#new-role` appended. This opens an empty form. Ask which role they assigned. Never submit the form.
+- After sharing the link, wait with `keyper --role ROLE approvals status ID --wait --timeout 300 --json` under the original identity. Keep the same trusted socket. Stop on rejection or expiry. Once approved, read `createdRole`, state that name and verify its effective permissions before using it for the intended task. Do not repeat the request to obtain its result.
 
 **Opening the dashboard for the user.** You may run `keyper ui start` (background) or `keyper ui` (foreground) to open the local dashboard. These launch commands take no `--role`. Hand control to the user for sign-in, role creation and permission changes in **Settings → Access & approvals** or via the CLI. Never use their browser session, enter their password or run `keyper access apply` or `keyper access reset` yourself.
 

@@ -61,6 +61,7 @@ type Action = {
   rule?: string;
 };
 type Ticket = {
+  setup?: boolean;
   mode?: Mode;
   id: string;
   name: string;
@@ -88,6 +89,7 @@ type Vault = {
   system: boolean;
 };
 type Form = {
+  enableAccess?: boolean;
   defaultGrants?: Grants;
   requesterGrants?: Grants;
   builtin?: boolean;
@@ -277,19 +279,26 @@ function App() {
         go(6);
         return;
       }
-      const id = /^#role-request=([a-f0-9]{24})$/.exec(location.hash)?.[1];
-      if (!id) return;
+      const link = /^#(new-role|role-request)=([a-f0-9]{24})$/.exec(
+        location.hash,
+      );
+      if (!link) return;
+      const [, kind, id] = link;
       window.history.replaceState(null, "", location.pathname);
       go(7);
       setHistory(false);
       void perform(async () => {
+        const info = await request(
+          kind === "new-role" ? "role.setup.open" : "approval.show",
+          { ticket: id },
+        );
         await load();
-        const info = await request("approval.show", { ticket: id });
         if (info.op === "role.add" && info.id === id)
           open({
             op: "approval.approve",
             name: "",
             ticket: info,
+            enableAccess: info.enableAccess,
             defaultGrants: info.defaultGrants,
             requesterGrants: info.requesterGrants,
           });
@@ -464,7 +473,24 @@ function App() {
       const response = await request(op, body);
       if (op === "template.save" || op === "template.delete")
         providers(await request("templates"));
-      if (op === "get" || op === "run") {
+      if (
+        op === "approval.approve" &&
+        f.ticket?.op === "role.add" &&
+        response.createdRole
+      ) {
+        show(
+          t("The agent can now retrieve this role name with its ticket.") +
+            "\n\n" +
+            t("Role name") +
+            " · " +
+            response.createdRole +
+            "\n" +
+            t("Ticket") +
+            " · " +
+            f.ticket.id,
+        );
+        modal({ op: "result", name: response.createdRole });
+      } else if (op === "get" || op === "run") {
         show(JSON.stringify(response, null, 2));
         modal({ op: "result", name });
       } else close();
@@ -527,6 +553,7 @@ function App() {
         inputs: info.inputs,
         fields: info.fields,
         itemInfo: info.item,
+        enableAccess: info.enableAccess,
         defaultGrants: info.defaultGrants,
         requesterGrants: info.requesterGrants,
       });
@@ -554,7 +581,12 @@ function App() {
       <p>
         {t(operations[ticket.op])} · {t("System account")}{" "}
         <bdi>{accounts?.[ticket.actor.id] || t("Unknown account")}</bdi> ·{" "}
-        {t("Model role")} <bdi>{ticket.actor.role || t("Default role")}</bdi>
+        {t("Model role")}{" "}
+        <bdi>
+          {ticket.setup
+            ? t("Unassigned")
+            : ticket.actor.role || t("Default role")}
+        </bdi>
         <br />
         {(ticket.mode === "ask" || ticket.mode === "ask_no_password") && (
           <>
@@ -1355,10 +1387,31 @@ function App() {
                           ? t("Authorize future use of this version.")
                           : t("Approval applies this change immediately.")}
                     </p>
+                    {f.ticket.setup && (
+                      <p>
+                        {t(
+                          "The agent will receive the role name through this ticket. Check the ticket ID before approving.",
+                        )}
+                      </p>
+                    )}
+                    {f.enableAccess && (
+                      <p className="warning">
+                        {t(
+                          "Enabling access rules disables anonymous requests while locked.",
+                        )}{" "}
+                        {t(
+                          "Saving clears open tickets and revokes policy approvals. Manual approvals remain.",
+                        )}
+                      </p>
+                    )}
                     {f.ticket.op === "role.add" && f.defaultGrants && (
                       <RoleRequestFields
                         ceiling={f.defaultGrants}
-                        requester={f.requesterGrants ?? {}}
+                        requester={
+                          f.ticket.setup
+                            ? f.defaultGrants
+                            : (f.requesterGrants ?? {})
+                        }
                         lang={lang}
                       />
                     )}

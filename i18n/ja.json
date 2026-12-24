@@ -423,5 +423,9 @@
   "Sign-in lasts up to 24 hours in this browser. Lock before leaving this device.": "このブラウザでは最長24時間ログインが続きます。離席前にロックしてください。",
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "確認をオフにすると、セッション終了までこのブラウザを使う人は誰でも権限の編集と手動資格情報の表示が可能です。",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "keyper init のパスワードを入力してください。このブラウザでは最長24時間ログインが続きます。",
-  "More access than the requesting role": "申請元のロールを超える権限"
+  "More access than the requesting role": "申請元のロールを超える権限",
+  "Get a local role creation link and a ticket to check the result.": "ロールの作成リンクと結果確認用のチケットを取得します。",
+  "The agent can now retrieve this role name with its ticket.": "ロールを作成しました。エージェントはチケットでロール名を取得できます。",
+  "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "承認後、エージェントはこのチケットでロール名を受け取ります。チケット番号を確認してください。",
+  "Unassigned": "未割り当て"
 }

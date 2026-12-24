@@ -183,7 +183,9 @@ keyper approvals approve a1b2c3d4e5f60718293a4b5c --terminal
 
 ## 系统用户、模型角色与逐次审批
 
-**申请创建角色**默认不允许。缺省角色和申请方的 `role.add` 都设为「需要审批」后，Agent 可运行 `keyper --role codex role request --json`，将 `reviewUrl` 交给你。打开链接，填写角色名，按需收紧权限，输入保险箱密码并批准。Agent 使用原身份运行 `keyper --role codex approvals status ID --json`，从 `createdRole` 取得新角色名。首次使用时，在管理页默认端口运行的情况下可[直接打开创建角色表单](http://127.0.0.1:17861/#new-role)。
+**申请创建角色**默认不允许。缺省角色和申请方的 `role.add` 都设为「需要审批」后，Agent 可运行 `keyper --role codex role request --json`，将 `reviewUrl` 交给你。打开链接，填写角色名，按需收紧权限，输入保险箱密码并批准。Agent 使用原身份运行 `keyper --role codex approvals status ID --json`，从 `createdRole` 取得新角色名。
+
+**还没有角色时**，本机 Agent 执行 `keyper role setup --json`，把返回的 `reviewUrl` 和票号发给你。点击这条专属链接，填写角色名、核对权限并输入密码确认。Agent 通过 `keyper approvals status ID --wait --timeout 300 --json` 等待并从 `createdRole` 取得角色名，无需你再发一遍。
 
 你可以告诉 Codex「用 Fine Keyper 的 `codex` 角色执行」。打开 **设置 → 权限与审批**，配置「缺省角色」，再点 **+** 新增 `codex`，逐项选择「不允许」「需要审批」（逐次验密）「免密审批」（逐次确认）「无需审批」。新角色初始复制缺省权限。缺省角色也是所有具名角色的逐项上限，已有角色同样受限。下调上限会收紧超限权限，再上调不会自动恢复。保存时需逐项核对高亮的扩权内容，并勾选确认。未知角色和未配置的操作一律拒绝。角色名是公开的，同一本机账号下的程序都能选择任一角色。
 

@@ -423,5 +423,9 @@
   "Sign-in lasts up to 24 hours in this browser. Lock before leaving this device.": "La session dure jusqu’à 24 heures dans ce navigateur. Verrouillez le coffre avant de partir.",
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "Sans vérification, tout utilisateur de ce navigateur peut modifier les autorisations et afficher les identifiants manuels jusqu’à la fin de la session.",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "Saisissez le mot de passe de keyper init. La session dure jusqu’à 24 heures dans ce navigateur.",
-  "More access than the requesting role": "Droits supérieurs à ceux du rôle demandeur"
+  "More access than the requesting role": "Droits supérieurs à ceux du rôle demandeur",
+  "Get a local role creation link and a ticket to check the result.": "Obtenez un lien local pour créer un rôle et un ticket pour consulter le résultat.",
+  "The agent can now retrieve this role name with its ticket.": "L’agent peut maintenant obtenir le nom du rôle avec son ticket.",
+  "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "L’agent recevra le nom du rôle via ce ticket. Vérifiez son identifiant avant d’approuver.",
+  "Unassigned": "Non attribué"
 }

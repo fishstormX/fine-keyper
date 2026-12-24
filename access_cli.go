@@ -124,32 +124,43 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 	if err != nil || pending.Status != "pending" || pending.Ticket == "" || pending.Prompted {
 		return result, nil
 	}
-	for time.Now().Before(end) {
-		time.Sleep(min(time.Second, time.Until(end)))
-		data, err := v.local(Job{Op: "approval.status", Ticket: pending.Ticket})
-		if err != nil {
-			return nil, err
-		}
-		status, err := decodeAs[RequestInfo](data)
-		if err != nil {
-			return nil, err
-		}
-		if status.Status == "pending" {
-			continue
-		}
-		if status.Status == "approved" && j.Op == "run" {
-			j.Ticket = pending.Ticket
-			return v.local(j)
-		}
-		if status.Status == "rejected" {
-			return nil, declined(pending.Ticket)
-		}
-		pending.Status = status.Status
-		pending.CreatedRole = status.CreatedRole
-		pending.Next, pending.Message, pending.ReviewURL = "", "", ""
+	if !time.Now().Before(end) {
 		return pending, nil
 	}
+	time.Sleep(min(time.Second, time.Until(end)))
+	status, err := v.waitForStatus(pending.Ticket, end)
+	if err != nil {
+		return nil, err
+	}
+	if status.Status == "pending" {
+		return pending, nil
+	}
+	if status.Status == "approved" && j.Op == "run" {
+		j.Ticket = pending.Ticket
+		return v.local(j)
+	}
+	if status.Status == "rejected" {
+		return nil, declined(pending.Ticket)
+	}
+	pending.Status = status.Status
+	pending.CreatedRole = status.CreatedRole
+	pending.Next, pending.Message, pending.ReviewURL = "", "", ""
 	return pending, nil
+}
+
+// Waiting on an existing ID never submits a request or spends a grant.
+func (v *Vault) waitForStatus(id string, end time.Time) (RequestInfo, error) {
+	for {
+		data, err := v.local(Job{Op: "approval.status", Ticket: id})
+		if err != nil {
+			return RequestInfo{}, err
+		}
+		status, err := decodeAs[RequestInfo](data)
+		if err != nil || status.Status != "pending" || !time.Now().Before(end) {
+			return status, err
+		}
+		time.Sleep(min(time.Second, time.Until(end)))
+	}
 }
 
 // Return false only for the original, owner-authenticated management path.

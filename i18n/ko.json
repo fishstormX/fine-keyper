@@ -423,5 +423,9 @@
   "Sign-in lasts up to 24 hours in this browser. Lock before leaving this device.": "이 브라우저에서 로그인은 최대 24시간 유지됩니다. 자리를 비우기 전에 잠그세요.",
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "확인을 끄면 세션 종료 전까지 이 브라우저를 사용하는 누구나 권한을 편집하고 수동 자격 증명을 볼 수 있습니다.",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "keyper init 비밀번호를 입력하세요. 이 브라우저에서는 로그인이 최대 24시간 유지됩니다.",
-  "More access than the requesting role": "요청한 역할보다 높은 권한"
+  "More access than the requesting role": "요청한 역할보다 높은 권한",
+  "Get a local role creation link and a ticket to check the result.": "로컬 역할 생성 링크와 결과 조회용 티켓을 받습니다.",
+  "The agent can now retrieve this role name with its ticket.": "역할이 생성되었습니다. 에이전트는 티켓으로 역할 이름을 조회할 수 있습니다.",
+  "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "승인 후 에이전트가 이 티켓으로 역할 이름을 받습니다. 승인 전에 티켓 번호를 확인하세요.",
+  "Unassigned": "미지정"
 }
