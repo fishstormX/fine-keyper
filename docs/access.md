@@ -101,7 +101,17 @@ An approved run resumes automatically while waiting. Otherwise repeat the same c
 
 Using the original account and role, an agent can run `keyper --role codex approve ID --json` to reopen a pending built-in HTTPS review. The owner sees the same approval, rejection and deferral options. This command waits only for the dialog. It does not accept `--wait`, execute the action, consume a grant or extend the ticket lifetime. Respect **Later** unless the user asks to reopen the prompt.
 
-Linux needs a graphical session (`DISPLAY` or `WAYLAND_DISPLAY`) and `/usr/bin/zenity`. With no display, missing Zenity, SSH or `--terminal`, the agent’s `approve ID` immediately returns `pending` and the original ID. The owner receives no desktop notification. The agent should report the action name, ticket ID and review command. The owner can use the private terminal commands below with the same vault or review the ticket in **Pending approvals** after signing in. Keyper never asks for a password or confirmation in the agent’s terminal for this command.
+The agent follows the same submission flow on every platform and runs `keyper --role codex approve ID --json` under the original role. Linux dialogs require `DISPLAY` or `WAYLAND_DISPLAY` and `/usr/bin/zenity`. With no window, SSH, `--terminal` or an unavailable dialog helper, the CLI immediately asks for separate confirmation by the machine owner. Plain output shows the instructions and command. JSON includes these fields.
+
+| Field | Built-in HTTPS example |
+| --- | --- |
+| `status` | `pending` |
+| `next` | `owner_confirmation` |
+| `ticket` | `a1b2c3d4e5f60718293a4b5c` |
+| `message` | Localized instructions for owner confirmation |
+| `ownerCommand` | `keyper approvals approve a1b2c3d4e5f60718293a4b5c --terminal` |
+
+The agent passes the command to the machine owner. The owner runs `approvals approve` in a private terminal for the same vault, authenticates and reviews the request. The command omits the agent role and uses `--terminal` to keep confirmation in the terminal. For Python requests with plaintext injection, `next` is `owner_plaintext_confirmation` and the command includes `--allow-plaintext`. Review the source first and proceed only if the script should receive plaintext. Choosing **Later**, closing the dialog or letting it time out does not trigger terminal instructions.
 
 ## Review in another terminal
 

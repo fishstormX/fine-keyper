@@ -165,12 +165,18 @@ keyper --role codex action request providers/github.yaml --json
 
 ### Linux 没有图形桌面时怎么审批？
 
-Linux 桌面弹窗需要 X11 或 Wayland 和 `/usr/bin/zenity`。在无桌面的服务器上、通过 SSH 调用或缺少 Zenity 时，**你不会收到弹窗**。`approve ID` 立即返回 `pending` 和原票号，不会向 Agent 索要密码，也不会自动放行。Agent 应把票号告诉你。
-
-拿到票号后，在能访问同一保险箱的私人交互终端中运行下面的命令，将 `ID` 换成实际票号。按提示验证身份，核对请求内容后再确认。
+**第一步由 Agent 发起，所有平台的命令相同。** 申请和取票流程不变。下面用一个示例票号演示，Agent 用原角色请求审批。
 
 ```sh
-keyper approvals approve ID
+keyper --role codex approve a1b2c3d4e5f60718293a4b5c --json
+```
+
+有可用桌面时，Keyper 会弹出确认框。无桌面、通过 SSH 调用或 Linux 缺少 Zenity 时，Keyper 会提示「申请仍待审批。请机器主人在自己的私人终端运行以下命令，核对申请并进行二次确认。Agent 不得代为执行。」使用 `--json` 时，`status` 仍为 `pending`，`message` 给出提示，`ownerCommand` 包含已填好票号的完整命令。
+
+**第二步由机器主人确认。** Agent 把命令转告你。请在能访问同一保险箱的私人终端中执行返回的命令，按提示验证身份，核对内容后再决定。两步使用同一张票据。
+
+```sh
+keyper approvals approve a1b2c3d4e5f60718293a4b5c --terminal
 ```
 
 不知道票号时可用 `keyper approvals list` 查询。如需拒绝，改用 `keyper approvals reject ID`。票据自提交起 **15 分钟**有效。原始 `action request` 或 `run` 可加 `--wait --timeout 300` 等待 5 分钟，等待超时不会取消票据。Python、本地命令及明文注入始终需要人工在终端确认。[查看审批和恢复步骤](docs/access.zh-CN.md#申请等待与恢复)

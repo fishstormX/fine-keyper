@@ -42,7 +42,7 @@ func usageText() string {
   keyper access apply FILE.yaml | show | reset
   keyper roles [--socket PATH]     ` + tr("List available named roles and effective permissions") + `
   keyper permissions [OP] [--role NAME] [--socket PATH]
-  keyper approve ID [--role NAME] [--socket PATH]  ` + tr("Ask the owner to review your ticket on the desktop. Never runs the action.") + `
+  keyper approve ID [--role NAME] [--socket PATH]  ` + tr("Request desktop review or show the owner’s terminal command. Never runs the action.") + `
   keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
   keyper approvals status ID | watch [--popup]  ` + tr("Optional recovery only") + `
   keyper audit list [--owner]
@@ -83,6 +83,11 @@ func main() {
 	}
 	if data == nil {
 		data = map[string]bool{"ok": true}
+	}
+	if d, ok := data.(Decision); ok && !jsonMode && d.OwnerCommand != "" {
+		fmt.Println(d.Message)
+		fmt.Println(d.OwnerCommand)
+		return
 	}
 	if s, ok := data.(uiStatus); ok && !jsonMode {
 		fmt.Println(s.String())
@@ -240,7 +245,7 @@ func cli(a []string) (any, error) {
 		if len(a) != 2 || o.wait != 0 {
 			return nil, invalid
 		}
-		return v.local(Job{Op: "approval.prompt", Ticket: name})
+		return v.requestOwnerReview(name)
 	case "permissions":
 		r, err := v.permissions()
 		if err != nil {

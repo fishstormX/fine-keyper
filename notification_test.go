@@ -329,6 +329,21 @@ func TestSourceVerificationRPC(t *testing.T) {
 				if d.Status != tc.status || d.Ticket == "" {
 					t.Fatalf("%s: expected %s with ticket, got %s", tc.name, tc.status, d.Status)
 				}
+				if d.Next != "" || d.OwnerCommand != "" {
+					t.Fatal("submission must not skip the explicit review step")
+				}
+				if d.Status == "pending" {
+					flags := []string{"approve", d.Ticket}
+					if c.remote {
+						flags = append(flags, "--socket", c.socket)
+					}
+					x, err := cli(append(flags, tc.flags...))
+					must(t, err)
+					deferred := x.(Decision)
+					if deferred.Status != "pending" || deferred.OwnerCommand != "keyper approvals approve "+d.Ticket+" --terminal" || deferred.Next != ownerConfirmation || deferred.Message == "" {
+						t.Fatal("missing handoff for", tc.name)
+					}
+				}
 			}
 			c.dialog = fakeDialog("reject")
 			for _, choice := range []string{"approve", "later", "reject", "changed"} {

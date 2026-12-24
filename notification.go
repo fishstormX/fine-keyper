@@ -198,6 +198,21 @@ func (v *Vault) promptTicket(view Inspection, seconds int, verify func() bool, c
 	return response.Choice, nil
 }
 
+const ownerConfirmation = "owner_confirmation"
+const ownerPlaintextConfirmation = "owner_plaintext_confirmation"
+
+// Only the explicit requester command offers a terminal handoff. Initial
+// submissions retain their usual pending / --wait behavior.
+func ownerStep(j Job, d Decision, inject bool) Decision {
+	if j.Op == "approval.prompt" {
+		d.Next = ownerConfirmation
+		if inject {
+			d.Next = ownerPlaintextConfirmation
+		}
+	}
+	return d
+}
+
 func (v *Vault) promptSubmitted(j Job, key []byte, actor Actor, d Decision) (any, error) {
 	release := v.claimDialog(d.Ticket)
 	if release == nil {
@@ -225,11 +240,14 @@ func (v *Vault) promptSubmitted(j Job, key []byte, actor Actor, d Decision) (any
 		return d, nil
 	}
 	if t.Info.Op != "action.add" && t.Info.Op != "key.use" {
-		return d, nil
+		return ownerStep(j, d, false), nil
 	}
 	a, err := parse(s.Actions[t.Info.Name].Source)
-	if err != nil || a.Type != "http" || a.plaintext() {
+	if err != nil {
 		return d, nil
+	}
+	if j.NoPopup || v.dialog == nil || a.Type != "http" || a.plaintext() {
+		return ownerStep(j, d, len(a.Inject) > 0), nil
 	}
 	view, err := s.inspect(t)
 	if err != nil {
@@ -245,6 +263,10 @@ func (v *Vault) promptSubmitted(j Job, key []byte, actor Actor, d Decision) (any
 		return nil, err
 	}
 	switch choice {
+	case "":
+		// The helper could not open a window. Closing a displayed dialog
+		// or letting it time out is "later" and must not prompt again.
+		return ownerStep(j, d, false), nil
 	case "reject":
 		return nil, declined(d.Ticket)
 	case "approve":

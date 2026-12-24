@@ -165,12 +165,18 @@ Built-in HTTPS requests that need review normally open a dialog on submission or
 
 ### How do I approve on headless Linux?
 
-Linux dialogs require X11 or Wayland and `/usr/bin/zenity`. On a headless server, over SSH or without Zenity, **no window appears**. The agent’s `approve ID` immediately returns `pending` and the original ticket ID. It never asks the agent for a password or grants access automatically. The agent should give you the ticket ID.
-
-In a private interactive terminal with access to the same vault, replace `ID` with the ticket ID and run the following command. Authenticate when prompted and review the request before confirming.
+**Step 1. The agent requests review with the same command on every platform.** Submission and ticket creation stay the same. Here the agent uses the original role and an example ticket ID.
 
 ```sh
-keyper approvals approve ID
+keyper --role codex approve a1b2c3d4e5f60718293a4b5c --json
+```
+
+With a desktop, Keyper opens a review dialog. Without a desktop, over SSH or on Linux without Zenity, Keyper tells the agent that the machine owner must confirm in a private terminal. With `--json`, `status` stays `pending`, `message` explains the next step and `ownerCommand` contains the complete command with the ticket ID filled in.
+
+**Step 2. The machine owner confirms.** The agent passes the command to you. Run it in your own private terminal with access to the same vault. Authenticate when prompted and review the request before deciding. Both commands refer to the same ticket.
+
+```sh
+keyper approvals approve a1b2c3d4e5f60718293a4b5c --terminal
 ```
 
 If you need the ID, run `keyper approvals list`. To decline, use `keyper approvals reject ID`. Tickets expire **15 minutes** after submission. The original `action request` or `run` can use `--wait --timeout 300` to wait five minutes. A timeout leaves the ticket open. Python, local commands and plaintext injection always require human terminal confirmation. [See review and resume instructions](docs/access.md#ask-and-wait).

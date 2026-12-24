@@ -423,6 +423,17 @@ try {
   );
   assert.equal(deferred.status, "pending");
   assert.equal(deferred.ticket, request.ticket);
+  const ownerCommand = `keyper approvals approve ${request.ticket} --terminal`;
+  assert.equal(deferred.next, "owner_confirmation");
+  assert.equal(deferred.ownerCommand, ownerCommand);
+  assert.ok(deferred.message);
+  const ssh = execFileSync(
+    bin,
+    ["--role", "codex", "approve", request.ticket],
+    { env: { ...env, SSH_CONNECTION: "test", KEYPER_LANG: "zh" }, encoding: "utf8" },
+  );
+  assert.match(ssh, /机器主人/);
+  assert.equal(ssh.trim().split(/\r?\n/).at(-1), ownerCommand);
   await tab("Pending approvals");
   await page.locator(".ticket").filter({ hasText: "codex.new" }).waitFor();
   await click("Review");

@@ -2,10 +2,12 @@ package main
 
 import (
 	"bufio"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,6 +203,41 @@ func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
 	}
 	result, err := v.dispatchCLI(j, o)
 	return result, err, true
+}
+
+// Build display instructions locally, never from an RPC-supplied command,
+// action name, socket path or user-provided executable path.
+func (v *Vault) requestOwnerReview(id string) (Decision, error) {
+	if _, err := hex.DecodeString(id); len(id) != 24 || err != nil {
+		return Decision{}, stale
+	}
+	x, err := v.local(Job{Op: "approval.prompt", Ticket: id})
+	if err != nil {
+		return Decision{}, err
+	}
+	d, err := decodeAs[Decision](x)
+	if err != nil {
+		return Decision{}, err
+	}
+	if d.Ticket != id {
+		return Decision{}, stale
+	}
+	d.OwnerCommand, d.Message = "", ""
+	if d.Status != "pending" || d.Prompted || (d.Next != ownerConfirmation && d.Next != ownerPlaintextConfirmation) {
+		return d, nil
+	}
+	bin := "keyper"
+	switch strings.ToLower(filepath.Base(os.Args[0])) {
+	case "fkeyper", "fkeyper.exe":
+		bin = "fkeyper"
+	}
+	d.OwnerCommand = bin + " approvals approve " + id + " --terminal"
+	d.Message = tr("The machine owner must run the following command in a private terminal to review and confirm this request. The agent must not run it.")
+	if d.Next == ownerPlaintextConfirmation {
+		d.OwnerCommand += " --allow-plaintext"
+		d.Message += " " + tr("This grants the Python script access to plaintext. Review the script first.")
+	}
+	return d, nil
 }
 
 func (v *Vault) approvalKeys() ([]byte, error) {

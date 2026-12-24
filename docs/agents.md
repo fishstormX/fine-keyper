@@ -29,7 +29,7 @@ Never output a key through a CLI command or Python. Do not print, log, return, e
 
 **Agents may initiate review.** Submitting or running a built-in HTTPS action may already open a dialog on the owner's desktop. For an existing pending ticket, `keyper --role codex approve ID --json` can reopen that review under the original role. The owner checks the role, action, credential name and destination, then approves, rejects or defers. Approval under `ask` requires a separate secure password prompt. Never interact with the dialog. Respect **Later**, closing and timeout. Only reopen a dismissed dialog at the user's request.
 
-**Headless Linux, SSH or missing Zenity.** No desktop prompt appears. `approve ID` returns `pending` immediately without asking the agent for input. Give the owner the action name, actual ticket ID and `keyper approvals approve ID` command to run in a private terminal for the same vault within 15 minutes of submission. Never run that owner command yourself. Only the original `action request` and `run` support `--wait`. `approve ID` never runs the action. `--json` affects formatting only and `--terminal` suppresses dialogs.
+**Headless Linux, SSH or missing Zenity.** Use the same `keyper --role codex approve ID --json` command as on a desktop. Do not skip this step because you expect no display. When `status` is `pending` and `next` is `owner_confirmation` or `owner_plaintext_confirmation`, tell the owner the action, ticket ID, `message` and complete `ownerCommand`. The owner must run the second command in a private terminal for the same vault. Never run it yourself, request the password or hide a plaintext warning. The original ticket expires 15 minutes after submission. Only `action request` and `run` support `--wait`. `approve ID` never executes the action.
 
 Read the exit code and structured fields such as `status` and `ticket`. Error text and approval buttons follow the user's language. Never match a translated message to infer authorization.
 
@@ -57,7 +57,7 @@ Use `keyper --role codex run NAME --wait --timeout 300 --json`. A pending respon
 
 **Agent 可以发起审批。** 内置 HTTPS 动作在提交或运行时可能已弹窗。对于已存在的待审票据，可用原角色运行 `keyper --role codex approve ID --json` 重新唤起审批。所有者在桌面核对角色、动作、凭据名和目标地址，选择批准、拒绝或稍后。选择批准且权限为 `ask` 时会另开安全密码框。Agent 不得代为操作。用户选择稍后、关闭或超时后，只有用户要求才能再次弹窗。
 
-**Linux 无桌面、缺少 Zenity 或通过 SSH 调用时**，用户看不到弹窗。`approve ID` 立即返回 `pending`，不会向 Agent 索要输入。Agent 应把动作名、实际票号和替换好票号的 `keyper approvals approve ID` 命令告诉用户，请用户在提交后 15 分钟内于同一保险箱的私人终端操作。Agent 不得代为执行这条人工审批命令。只有原始 `action request` 和 `run` 支持 `--wait`。`approve ID` 不执行动作。`--json` 只控制输出格式，`--terminal` 跳过弹窗。
+**Linux 无桌面、缺少 Zenity 或通过 SSH 调用时**，Agent 仍先执行与桌面相同的 `keyper --role codex approve ID --json`，不能因预计没有窗口而跳过。若 `status` 为 `pending` 且 `next` 为 `owner_confirmation` 或 `owner_plaintext_confirmation`，请将动作名、票号、`message` 和完整的 `ownerCommand` 转告机器主人。第二条命令只能由主人在同一保险箱的私人终端执行。Agent 不得代为执行、索要密码或省略明文风险提示。票据自提交起 15 分钟有效。只有原始 `action request` 和 `run` 支持 `--wait`，`approve ID` 不会执行动作。
 
 读取退出码和 `status`、`ticket` 等结构化字段。错误提示和审批按钮会随语言变化，不要通过匹配提示文案判断是否获批。
 

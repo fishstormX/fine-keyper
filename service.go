@@ -127,10 +127,7 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return nil, stale
 		}
 		d := Decision{Status: "pending", Ticket: t.Info.ID, Name: t.Info.Name, Digest: t.Info.Snapshot}
-		if j.NoPopup || v.dialog == nil {
-			return d, nil
-		}
-		return v.promptSubmitted(Job{Op: "approval.prompt"}, key, a, d)
+		return v.promptSubmitted(Job{Op: "approval.prompt", NoPopup: j.NoPopup}, key, a, d)
 	}
 	if err := v.drain(key); err != nil {
 		return nil, err

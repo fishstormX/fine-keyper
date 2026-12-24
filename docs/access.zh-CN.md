@@ -101,7 +101,17 @@ keyper --role codex run github.example --ticket ID --json
 
 Agent 可用原账号和角色运行 `keyper --role codex approve ID --json`，重新打开待审内置 HTTPS 票据。窗口中的批准、拒绝、稍后与首次提交时相同。此命令只等当前弹窗的结果，不接受 `--wait`，不会执行动作、消费用钥票据或重置有效期。用户已选「稍后」时，除非用户要求，否则不要再次弹窗。
 
-Linux 需要图形会话（`DISPLAY` 或 `WAYLAND_DISPLAY`）和 `/usr/bin/zenity`。无窗口、缺少 Zenity、SSH 或指定 `--terminal` 时，Agent 的 `approve ID` 立即返回 `pending` 和原票号，用户不会收到桌面通知。Agent 应告知用户动作名、票号和审批命令。用户在能访问同一保险箱的私人终端中执行下方命令，或在已登录的管理页「待审批动作」中处理。不会要求 Agent 在自己的终端输入密码或确认。
+Agent 保持原有申请流程，在所有平台都用原角色执行 `keyper --role codex approve ID --json`。Linux 的图形确认框需要 `DISPLAY` 或 `WAYLAND_DISPLAY` 和 `/usr/bin/zenity`。没有可用窗口、SSH、指定 `--terminal` 或弹窗程序无法启动时，CLI 会立即提示需要机器主人进行二次确认。普通输出直接显示提示和命令，JSON 返回以下字段。
+
+| 字段 | 内置 HTTPS 示例 |
+| --- | --- |
+| `status` | `pending` |
+| `next` | `owner_confirmation` |
+| `ticket` | `a1b2c3d4e5f60718293a4b5c` |
+| `message` | 需要机器主人在私人终端确认的本地化提示 |
+| `ownerCommand` | `keyper approvals approve a1b2c3d4e5f60718293a4b5c --terminal` |
+
+Agent 只能把命令转告机器主人。主人在使用同一保险箱的私人终端执行 `approvals approve`，验证身份并审阅请求。该命令不带 Agent 角色，`--terminal` 可确保在终端中确认。若为显式注入明文的 Python 请求，`next` 为 `owner_plaintext_confirmation`，命令包含 `--allow-plaintext`。请先审查源码，并仅在同意脚本读取明文时使用。已显示弹窗后选择「稍后」、关闭或超时不会触发终端提示。
 
 ## 在另一个终端审批
 

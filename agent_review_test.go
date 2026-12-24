@@ -64,20 +64,40 @@ func TestAgentInitiatesOwnerPrompt(t *testing.T) {
 	}
 	x, err := cli([]string{"--role", "codex", "approve", id, "--terminal", "--json"})
 	must(t, err)
-	if d := x.(Decision); d.Status != "pending" || d.Ticket != id {
+	if d := x.(Decision); d.Status != "pending" || d.Ticket != id || d.Next != ownerConfirmation || d.OwnerCommand != "keyper approvals approve "+id+" --terminal" || d.Message == "" {
 		t.Fatal("no desktop must keep original ticket")
 	}
+	if _, err := cli([]string{"--role", "codex", "approve", id + ";echo", "--terminal"}); !errors.Is(err, stale) {
+		t.Fatal("invalid ticket accepted")
+	}
+	v.dialog = func(context.Context, dialogRequest) (dialogResponse, error) { return dialogResponse{}, noWindow }
+	x, err = h.api(request, "cli")
+	must(t, err)
+	if d := x.(Decision); d.Next != ownerConfirmation || d.Prompted || d.Status != "pending" {
+		t.Fatal("no owner instructions when the helper is unavailable")
+	}
+	v.dialog = func(context.Context, dialogRequest) (dialogResponse, error) {
+		t.Fatal("unexpected prompt")
+		return dialogResponse{}, nil
+	}
 	for _, j := range []Job{{Op: "action.request", Source: "name: script\ntype: python\ncredential: managed\ninject: [token]\nscript: pass"}, {Op: "key.delete", Name: "managed"}} {
-		x, err := v.useAs(Job{Op: "approval.prompt", Ticket: submit(j)}, key, actor, false)
+		ticket := submit(j)
+		x, err := cli([]string{"--role", "codex", "approve", ticket, "--terminal", "--json"})
 		must(t, err)
-		if x.(Decision).Status != "pending" {
-			t.Fatal("unsafe prompt")
+		command := "keyper approvals approve " + ticket + " --terminal"
+		next := ownerConfirmation
+		if j.Op == "action.request" {
+			command += " --allow-plaintext"
+			next = ownerPlaintextConfirmation
+		}
+		if d := x.(Decision); d.Status != "pending" || d.Next != next || d.OwnerCommand != command {
+			t.Fatal("wrong owner instructions")
 		}
 	}
 	v.dialog = fakeDialog("later")
 	x, err = h.api(request, "cli")
 	must(t, err)
-	if d := x.(Decision); !d.Prompted || d.Status != "pending" {
+	if d := x.(Decision); !d.Prompted || d.Status != "pending" || d.Next != "" {
 		t.Fatal("later must keep the ticket")
 	}
 	confirmations, passwords := 0, 0
@@ -94,7 +114,7 @@ func TestAgentInitiatesOwnerPrompt(t *testing.T) {
 	}
 	x, err = h.api(request, "cli")
 	must(t, err)
-	if d := x.(Decision); d.Status != "approved" || d.Name != "remote" || passwords != 1 || confirmations != 1 {
+	if d := x.(Decision); d.Status != "approved" || d.Name != "remote" || d.Next != "" || passwords != 1 || confirmations != 1 {
 		t.Fatal("owner confirmation missing")
 	}
 	if _, err = h.api(request, "cli"); !errors.Is(err, stale) {

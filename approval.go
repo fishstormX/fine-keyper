@@ -251,12 +251,15 @@ func (s *State) policy(j Job) error {
 }
 
 type Decision struct {
-	Prompted bool   `json:"prompted,omitempty"`
-	Ticket   string `json:"ticket,omitempty"`
-	Name     string `json:"name"`
-	Status   string `json:"status"`
-	Rule     string `json:"rule,omitempty"`
-	Digest   string `json:"digest"`
+	Next         string `json:"next,omitempty"`
+	OwnerCommand string `json:"ownerCommand,omitempty"`
+	Message      string `json:"message,omitempty"`
+	Prompted     bool   `json:"prompted,omitempty"`
+	Ticket       string `json:"ticket,omitempty"`
+	Name         string `json:"name"`
+	Status       string `json:"status"`
+	Rule         string `json:"rule,omitempty"`
+	Digest       string `json:"digest"`
 }
 
 func pending(a Action, source string) Decision {

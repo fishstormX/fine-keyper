@@ -408,5 +408,7 @@
   "this approval requires the owner's vault password": "Le mot de passe du coffre du propriétaire est requis",
   "Confirm approval · Vault password": "Confirmer l’approbation · Mot de passe du coffre",
   "List available named roles and effective permissions": "Afficher les rôles nommés disponibles et leurs droits effectifs",
-  "Ask the owner to review your ticket on the desktop. Never runs the action.": "Demander au propriétaire d’examiner votre demande sur son bureau. Cette commande n’exécute aucune action."
+  "Request desktop review or show the owner’s terminal command. Never runs the action.": "Demander une validation sur le bureau ou afficher la commande du propriétaire. Cette commande n’exécute aucune action.",
+  "The machine owner must run the following command in a private terminal to review and confirm this request. The agent must not run it.": "Le propriétaire de la machine doit exécuter la commande suivante dans un terminal privé pour vérifier et confirmer la demande. L’agent ne doit pas l’exécuter.",
+  "This grants the Python script access to plaintext. Review the script first.": "Le script Python pourra accéder aux données en clair. Vérifiez d’abord le script."
 }
