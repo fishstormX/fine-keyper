@@ -231,6 +231,52 @@ export async function owner(v: Vault, o: Options) {
     flags,
     tty,
   } = o;
+  // An OS keyring can open the managed compartment, but only an actual
+  // desktop decision can skip reauthentication for this one HTTPS ticket.
+  if (
+    op === "approvals" &&
+    verb === "approve" &&
+    !tty &&
+    /^[a-f0-9]{24}$/.test(arg) &&
+    v.meta?.system
+  ) {
+    let managed: Buffer | undefined;
+    try {
+      managed = v.automatic();
+    } catch {
+      /* Fall back to private terminal review. */
+    }
+    if (managed)
+      try {
+        const info = transact(v, managed, (s) => {
+          const i = s.tickets[arg]?.info;
+          if (
+            !s.access ||
+            s.access.users?.[s.access.ids[self]]?.reviewer ||
+            i?.status !== "pending" ||
+            i.mode !== "ask_no_password" ||
+            !["action.add", "key.use"].includes(i.op)
+          )
+            return;
+          return i;
+        });
+        if (info) {
+          const d = await prompt(
+            v,
+            managed,
+            { op: "approval.prompt" },
+            pendingStep(info),
+            info.actor,
+            undefined,
+            true,
+          );
+          if (d.prompted)
+            return transact(v, managed, (s) => s.tickets[arg].info);
+        }
+      } finally {
+        managed.fill(0);
+      }
+  }
   const keys = v.keys(
       await secret("keyper " + op + " · " + t("Vault password"), tty),
     ),

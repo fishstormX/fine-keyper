@@ -182,8 +182,12 @@ export function split(source: string) {
   const separator = source.lastIndexOf("\nscript: |2\n");
   if (separator >= 0) {
     const metadata = source.slice(0, separator);
-    if (compose(metadata, a.script) === source)
-      return { source: metadata, script: a.script };
+    try {
+      if (compose(metadata, a.script) === source)
+        return { source: metadata, script: a.script };
+    } catch {
+      /* An inline script may precede additional YAML fields. */
+    }
   }
   const { script, ...rest } = yaml(source) as Fields;
   return { source: stringify(rest), script };

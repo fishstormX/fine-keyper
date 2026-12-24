@@ -202,6 +202,20 @@ async function main() {
         "credential.setup": "new-credential",
       } as Fields
     )[j.op];
+    if (page) {
+      d.next =
+        page === "new-role"
+          ? "owner_role_setup"
+          : page === "role-request"
+            ? "owner_role_review"
+            : "owner_credential_input";
+      if (page !== "new-role")
+        d.message = t(
+          page === "role-request"
+            ? "Start keyper ui and open Pending approvals to review this role request."
+            : "Enter the credential in the local dashboard under Pending approvals.",
+        );
+    }
     if (page && v) {
       if (!endpoint(v))
         try {
@@ -210,6 +224,7 @@ async function main() {
       const ep = endpoint(v);
       if (ep) {
         d.reviewUrl = "http://127.0.0.1:" + ep.port + "/#" + page + "=" + id;
+        delete d.message;
         d.opened = !f["no-open"] && openPage(d.reviewUrl);
       }
     }
@@ -344,6 +359,11 @@ async function main() {
       return d;
     }
     case "approvals":
+      check(
+        ["status", "approve", "show", "list", "watch", "reject"].includes(name),
+      );
+      if (["approve", "show", "reject"].includes(name))
+        check(/^[a-f0-9]{24}$/.test(arg), stale);
       if (name === "status") return status(arg, Date.now() + wait * 1000);
       check(!a.role);
       if (f.reviewer || socket) return reviewTickets(o, call);
@@ -431,6 +451,22 @@ async function main() {
       fail("unknown command; see keyper --help");
   }
 }
+function localizedError(message: string) {
+  for (const template of [
+    "approval rejected (ticket %s)",
+    "source file changed during review; ticket %s remains pending",
+    "upstream HTTP %s",
+    "permission denied: %s",
+  ]) {
+    const [prefix, suffix] = template.split("%s");
+    if (message.startsWith(prefix) && message.endsWith(suffix))
+      return t(
+        template,
+        message.slice(prefix.length, message.length - suffix.length),
+      );
+  }
+  return t(message);
+}
 try {
   const data = (await main()) as Record<string, unknown> | string | undefined;
   if (!json && typeof data === "string") console.log(data);
@@ -450,7 +486,7 @@ try {
   else if (data !== undefined)
     console.log(JSON.stringify(data ?? null, null, json ? undefined : 2));
 } catch (e) {
-  const error = t(errorText(e));
+  const error = localizedError(errorText(e));
   console.error(json ? JSON.stringify({ error }) : error);
   process.exitCode = 1;
 }

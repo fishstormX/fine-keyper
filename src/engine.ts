@@ -220,6 +220,7 @@ export async function prompt(
   actor: Actor,
   verify?: Verify,
   recover = false,
+  show = dialog,
 ) {
   const id = d.ticket;
   if (!id || !v.claim(id)) return d;
@@ -265,14 +266,14 @@ export async function prompt(
       view.expires * 1000,
       Date.now() + Math.min(j.promptSeconds || 120, 120) * 1000,
     );
-    const result = await dialog(q, deadline);
+    const result = await show(q, deadline);
     if (!result) return fallback();
     d.prompted = true;
     const yes = result.choice === "approve";
     if (!yes && result.choice !== "reject") return d;
     let verified = false;
     if (yes && view.mode === "ask") {
-      const pw = await dialog(
+      const pw = await show(
         { prompt: t("Confirm approval · Vault password") + " · " + view.name },
         deadline,
       );
@@ -420,7 +421,10 @@ export async function client(
       delete j.item;
       delete j.values;
     }
-    if (op === "key.use") j.values ??= {};
+    if (op === "key.use") {
+      check(j.op === "run");
+      j.values ??= {};
+    }
     if (j.ticket) {
       check(op === "key.use" && p[op] !== "allow", stale);
       consume(s, actor, j);

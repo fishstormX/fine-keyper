@@ -11,7 +11,7 @@ if($server){
   [Console]::WriteLine('"ready"')
   $p.WaitForConnection()
 }else{
-  $p=[IO.Pipes.NamedPipeClientStream]::new('.',$name,'InOut','Asynchronous','Identification')
+  $p=[IO.Pipes.NamedPipeClientStream]::new('.',$name,[IO.Pipes.PipeAccessRights]::ReadWrite,[IO.Pipes.PipeOptions]::Asynchronous,[Security.Principal.TokenImpersonationLevel]::Identification,[IO.HandleInheritability]::None)
   $p.Connect(3000)
 }
 try{
