@@ -11,9 +11,9 @@ A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task
 The dashboard and CLI use the same configuration. Update all binaries and restart running services first.
 
 1. Sign in to `keyper ui`. Under **Settings → Access & approvals**, choose **Default role** to configure calls without a role.
-2. Set the permission for each operation. To require approval on every run, set **Use a key** to **Ask for approval**. This is separate from approving an action version.
+2. Set the permission for each operation. To require approval on every run, set **Use a key** to **Ask for approval** or **Passwordless approval**. This is separate from approving an action version.
 3. Click **+** to add `codex`. Each new role starts with every operation denied. Choose its permissions independently.
-4. Click **Review changes**, check the affected tickets and save. With **Verify each dashboard change** enabled, enter the vault password. This switch defaults to off and always requires the password to change. It covers dashboard changes, decisions, runs and Manual reveals. CLI authentication is separate. Owner-mode `keyper add` asks for the vault password and then each credential field value. `keyper action create` and `keyper action import` still require the vault password.
+4. Click **Review changes**, check the affected tickets and save. With **Verify each dashboard change** enabled, enter the vault password. This switch defaults to off and always requires the password to change. It covers dashboard changes, runs and Manual reveals. Either explicit role approval mode takes precedence when granting a ticket. CLI authentication is separate. Owner-mode `keyper add` asks for the vault password and then each credential field value. `keyper action create` and `keyper action import` still require the vault password.
 
 Applying changes or using **Restore defaults** replaces the whole configuration, cancels outstanding tickets, turns outstanding proposals into drafts and revokes policy approvals. Manual approvals remain subject to the new use permissions. Restoring defaults removes all assignments.
 
@@ -43,10 +43,18 @@ The [example](../examples/access.yaml) uses a top-level `default` map and a `rol
 
 **These grants cover the entire vault.** Assigned callers can inspect credential metadata and action definitions. Use separate vaults for different sets of credentials. Never grant a program broader authority than intended. A user allowed to update credentials can replace their values.
 
-- `deny` blocks the operation. `ask` requires a specific approval. `allow` skips that additional approval.
-- Creating a runnable action still requires a trusted destination. With `action.add: allow`, a matching [HTTPS policy](actions.md#requests-and-policies) can approve the action immediately. Other proposals wait for manual review. `ask` forces manual review even when a policy matches. Commands and all Python code always require a human to approve the source. Injected Python also requires explicit plaintext consent.
-- `key.use: ask` prompts **per run**, including previously approved actions. `key.use: allow` never bypasses the stored approval, credential state or fingerprint checks.
-- The owner can use `keyper audit list --owner`, manage credentials with e.g. `keyper update NAME --owner`, or use `keyper action disable NAME --owner` in a private terminal. This requires the vault password. Roles and socket clients cannot select this path. Owner imports, Manual retrieval, policy changes and access management retain owner authentication. `keyper access reset` restores the original owner workflows. Without an access file, existing policy matching, owner review and approved runs continue to work.
+| Permission | Value | Effect |
+| --- | --- | --- |
+| Deny | `deny` | The role cannot request this operation. |
+| Ask for approval | `ask` | The owner enters the vault password to approve each request once. |
+| Passwordless approval | `ask_no_password` | A human confirms each request once without re-entering the password. |
+| No extra approval | `allow` | Proceed directly subject to action and credential checks. |
+
+Existing `ask` grants now require a password per approval. Choose **Passwordless approval** to keep one-click confirmation. Initial sign-in, unlocking the vault and entering new credential values are separate steps.
+
+- Creating a runnable action still requires a trusted destination. With `action.add: allow`, a matching [HTTPS policy](actions.md#requests-and-policies) can approve the action immediately. Other proposals wait for manual review. Either approval mode forces manual review even when a policy matches. Commands and all Python code always require a human to approve the source. Injected Python also requires explicit plaintext consent.
+- Approving `action.add` authorizes that action version. Either approval mode on `key.use` prompts **per run**, including previously approved actions. `key.use: allow` never bypasses the stored approval, credential state or fingerprint checks.
+- The owner can use `keyper audit list --owner`, manage credentials with e.g. `keyper update NAME --owner`, or use `keyper action disable NAME --owner` in a private terminal. This requires the vault password. Roles and socket clients cannot select this path. Only the signed-in dashboard can reveal Manual credentials. Owner imports, policy changes and access management retain owner authentication. `keyper access reset` restores the original owner workflows. Without an access file, existing policy matching, owner review and approved runs continue to work.
 - With access enabled, authenticated requests require the keyring or unlocked service. The anonymous locked inbox cannot establish an OS identity and is disabled. Without access settings it accepts sealed proposals for later manual review.
 
 ## Ask and wait
@@ -56,9 +64,9 @@ keyper --role codex action request providers/github.yaml --wait --timeout 300
 keyper --role codex run github.example --wait --timeout 300
 ```
 
-A new request first saves a pending ticket. If the vault can review it, a built-in HTTPS proposal requiring manual review opens a native dialog immediately on the owner's desktop. The same applies to each HTTPS run with `key.use: ask`. This works directly with an available OS keyring or through the existing unlocked service. No watcher is needed. For a service call, the owner decides on the service desktop. A socket caller cannot send an approval through the prompt. With access configured only `ask` triggers this dialog. A proposal under `allow` still needs a matching policy or separate manual approval.
+A new request first saves a pending ticket. If the vault can review it, a built-in HTTPS proposal requiring manual review opens a native dialog immediately on the owner's desktop. The same applies to each HTTPS run requiring review. This works directly with an available OS keyring or through the existing unlocked service. No watcher is needed. For a service call, the owner decides on the service desktop. A socket caller cannot send an approval through the prompt. With access configured only `ask` and `ask_no_password` trigger this dialog. A proposal under `allow` still needs a matching policy or separate manual approval.
 
-The approval button distinguishes **Allow future calls** from **Allow once**. Check the requesting role, action, credential, description and HTTPS request. The method (GET by default) and origin are fixed by the action. A proposal shows the path template. A single run shows the path with public inputs substituted and escaped. The preview omits query parameters and headers. Open **Details** to check the exact path, public inputs, fingerprint, ticket ID and full source before approving. Expanding or collapsing details keeps the same ticket and timeout. Linux with Zenity switches views within that timeout. Never put secrets in inputs or source. The approval dialog never asks for a password.
+The approval button distinguishes **Allow future calls** from **Allow once**. Check the requesting role, action, credential, description and HTTPS request. The method (GET by default) and origin are fixed by the action. A proposal shows the path template. A single run shows the path with public inputs substituted and escaped. The preview omits query parameters and headers. Open **Details** to check the exact path, public inputs, fingerprint, ticket ID and full source before approving. Expanding or collapsing details keeps the same ticket and timeout. Linux with Zenity switches views within that timeout. Never put secrets in inputs or source. After approval, `ask` opens a separate secure password prompt. Cancelling keeps the ticket pending. `ask_no_password` skips this step.
 
 - **Approve** records a manual approval. An action request returns `approved`. A run continues immediately and spends its ticket once. A changed action or credential invalidates the review. The CLI also checks the submitted file and any separate script again before accepting a native approval.
 - **Reject** fails the command and records `rejected`.
@@ -87,7 +95,7 @@ An approved run resumes automatically while waiting. Otherwise repeat the same c
 
 ## Review in another terminal
 
-The vault owner can review from a separate private terminal using the interactive password prompt. Inspect the proposed changes, complete action source and public inputs. Choose one decision per ID.
+Review changes, full source and public inputs in a private terminal. Each `ask` approval requires the owner password. For `ask_no_password`, eligible HTTPS tickets can use the owner desktop with an unlocked OS keyring. A terminal alone cannot establish ownership. Sign in to `approvals watch` once to confirm multiple tickets without repeating the password. Standalone terminal commands authenticate a new owner session.
 
 ```sh
 keyper approvals list
@@ -102,19 +110,18 @@ Use `keyper approvals watch` for optional foreground terminal review. It follows
 
 ### Delegate to another OS account
 
-An example on a Unix host with a separate account called `builder` and a trusted reviewer called `root` follows. Root receives no implicit Keyper privileges. A host administrator still controls the machine.
-
+An example on a Unix host with a separate account called `builder` and a trusted reviewer called `root` follows. Root receives no implicit Keyper privileges. A host administrator still controls the machine. Delegated reviewers cannot grant `ask` tickets, which require the owner password.
 ```yaml
 users:
   builder:
     roles: [codex]
     require_role: true
-    permissions: {action.add: ask, key.use: allow, key.delete: deny}
+    permissions: {action.add: ask_no_password, key.use: allow, key.delete: deny}
   root:
     reviewer: true
-    permissions: {action.add: ask, key.use: ask, key.delete: deny}
+    permissions: {action.add: ask_no_password, key.use: ask_no_password, key.delete: deny}
 roles:
-  codex: {action.add: ask, key.use: allow, key.delete: deny}
+  codex: {action.add: ask_no_password, key.use: allow, key.delete: deny}
 ```
 
 After applying the file, the owner runs `keyper unlock --socket /run/keyper/service.sock`. Use an existing trusted directory writable only by the service owner and traversable by the clients. Keep the vault and session files private. On Windows use a dedicated pipe name such as `team` for `--socket` on both sides. Only connect to the trusted owner's service.

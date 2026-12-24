@@ -17,7 +17,9 @@ Run `keyper skill install --all` or `keyper skill install --agent claude`. Re-ru
 
 ## Using an assigned role
 
-If the user says “Use Fine Keyper as codex”, include `--role codex` in every invocation. Keep the same trusted `--socket PATH` if assigned. Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` first. The owner configures public roles in **Settings → Access & approvals** or via the CLI. Use the default only when no role was specified. Unknown roles are denied. An expired ticket cannot be resumed. Leave permission changes to the owner. Never guess, remove or switch roles to gain access. A denied operation must stop. `ask` requires human review, and `allow` still requires a valid action. See [access controls](access.md).
+If the user says “Use Fine Keyper as codex”, include `--role codex` in every invocation. Keep the same trusted `--socket PATH` if assigned. Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` first. The owner configures public roles in **Settings → Access & approvals** or via the CLI. Use the default only when no role was specified. Unknown roles are denied. An expired ticket cannot be resumed. Leave permission changes to the owner. Never guess, remove or switch roles to gain access. A denied operation must stop. Both `ask` and `ask_no_password` require a fresh human decision. The owner enters the vault password for `ask` only. Approval covers one operation. Adding an action approves its definition. Each run follows `key.use` independently. With `allow`, execution still requires a valid action.
+
+Never output a key through a CLI command or Python. Do not print, log, return, encode or include secret values in exceptions, stdout, stderr or chat. If a result appears to contain a secret, stop and report the exposure without quoting it. Never retry to bypass the output guard. See [access controls](access.md).
 
 On a desktop, `keyper --role codex action request FILE.yaml` and `keyper --role codex run NAME` can block while the owner reviews a built-in HTTPS ticket. Leave the dialog to the human. Never click it, fill a password or start a reviewer. Keep the original role and socket. Keep `--json` for structured output during desktop review. Add `--terminal` only when the workflow requires no dialogs. A human can review pending tickets separately.
 
@@ -35,7 +37,9 @@ Use `keyper --role codex run NAME --wait --timeout 300 --json`. A pending respon
 
 ## 中文
 
-用户说「以 codex 角色使用 Fine Keyper」时，每条命令保留 `--role codex` 和指定的可信 `--socket PATH`。先运行 `keyper --role codex permissions --json`，也可查单项 `keyper --role codex permissions key.use --json`。角色名可公开。未指定角色时使用缺省角色，未知角色直接拒绝。过期票据不能续跑。由所有者在「设置 → 权限与审批」或命令行分配，Agent 不得修改权限，不能自行猜测、移除或改用其他角色。遇到 `deny` 停止，`ask` 走人工审核，`allow` 仍要验证动作授权。[配置说明](access.zh-CN.md)
+用户说「以 codex 角色使用 Fine Keyper」时，每条命令保留 `--role codex` 和指定的可信 `--socket PATH`。先运行 `keyper --role codex permissions --json`，也可查单项 `keyper --role codex permissions key.use --json`。角色名可公开。未指定角色时使用缺省角色，未知角色直接拒绝。过期票据不能续跑。由所有者在「设置 → 权限与审批」或命令行分配，Agent 不得修改权限，不能自行猜测、移除或改用其他角色。遇到 `deny` 停止，`ask` 和 `ask_no_password` 都要逐次等待人工批准，只有前者要求所有者输入保险箱密码。每次批准只处理本次申请。批准新增动作只授权该版本，运行时单独检查 `key.use`。`allow` 仍要验证动作授权。
+
+禁止通过命令行或 Python 输出密钥，包括打印、日志、异常、返回值和编码后的内容。若结果疑似包含密钥，立即停止，只报告风险，禁止复述或尝试绕过拦截。[配置说明](access.zh-CN.md)
 
 桌面环境下，`keyper --role codex action request FILE.yaml` 或 `keyper --role codex run NAME` 可能当场等待所有者确认内置 HTTPS 票据。Agent 只能申请、等待并运行获批动作，不得代点窗口、输入口令或启动审批程序。使用 `--json` 获取结构化结果时，桌面仍可弹窗。只有明确需要跳过弹窗时才加 `--terminal`。待定票据可由人另行审核。
 

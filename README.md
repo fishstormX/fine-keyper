@@ -96,7 +96,7 @@ Repeated starts with the same socket settings return the existing address. Each 
 
 **Pending approvals** shows tickets for proposals, individual runs and credential changes. The list and review dialog count down to expiry and highlight the last minute. The **Expired** tab keeps the last 128 expired tickets for reference. Submit a new request to continue.
 
-**Settings → Verify each dashboard change** is off by default. After sign-in, anyone with access to that tab can edit permissions and reveal Manual credentials until you lock the vault. Enable verification to require the password for writes, approvals, runs and Manual reveals. Changing the switch always requires the password. CLI authentication is separate. Managed credentials cannot be revealed.
+**Settings → Verify each dashboard change** is off by default. After sign-in, anyone with access to that tab can edit permissions and reveal Manual credentials until you lock the vault. Enable verification to require the password for writes, runs and Manual reveals. When approving a ticket, an explicit role approval mode takes precedence. Changing the switch always requires the password. CLI authentication is separate. Managed credentials cannot be revealed.
 
 ![Local dashboard showing four fictional credentials in light mode](docs/images/credentials.png)
 
@@ -146,7 +146,7 @@ Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` a
 
 ## OS users, agent roles and per-use approvals
 
-Tell Codex “Use Fine Keyper as `codex`.” In **Settings → Access & approvals**, configure the **Default role** and use **+** to add `codex`. For each operation choose **Deny**, **Ask for approval** or **No extra approval**. A named role uses its own settings only. Omit `--role` to use the default. Unknown roles and unspecified operations are denied. Role names are public. Any program running under the local account can select any role.
+Tell Codex “Use Fine Keyper as `codex`.” In **Settings → Access & approvals**, configure the **Default role** and use **+** to add `codex`. For each operation choose **Deny**, **Ask for approval** (password each time), **Passwordless approval** (confirm each time) or **No extra approval**. A named role uses its own settings only. Omit `--role` to use the default. Unknown roles and unspecified operations are denied. Role names are public. Any program running under the local account can select any role.
 
 Review the changes before saving. Converting a legacy configuration removes other accounts and reviewers. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip the first command below if you used the dashboard.
 
@@ -156,7 +156,7 @@ keyper --role codex permissions key.use --json
 keyper --role codex run github.example --wait --timeout 300
 ```
 
-The example denies unqualified runs. The `codex` role asks before each run and denies key deletion. Built-in HTTPS requests under `ask` prompt on the owner desktop immediately. No watcher is required. Check whether the request covers one run or future calls. Open **Details** for inputs, fingerprint, ticket ID and source. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
+The example denies unqualified runs. The `codex` role requires a password to approve a new action (`ask`), a single confirmation per run (`ask_no_password`) and denies key deletion. Built-in HTTPS requests under either approval mode prompt on the owner desktop immediately. No watcher is required. Check whether the request covers one run or future calls. Open **Details** for inputs, fingerprint, ticket ID and source. Choose **Later** to keep the ticket pending. `--json` only changes the output format. Use `--json --terminal` for JSON without dialogs. The owner can run `keyper approvals watch --popup` once to revisit pending HTTPS tickets. New actions still need an authorized destination or human review. See [access controls and approvals](docs/access.md).
 
 ## Python extensions
 
@@ -191,7 +191,7 @@ Import saves a **snapshot** of the script. Edit the files, re-import and approve
 | --- | --- |
 | Check installation and local service | `keyper doctor --json` |
 | Create a retrievable secret | `keyper add personal --mode manual` |
-| Reveal on a private terminal after authentication | `keyper get personal` |
+| Reveal a Manual credential | Sign in to `keyper ui` → Credentials → Reveal. CLI retrieval is disabled. |
 | Replace all fields and revoke related approvals | `keyper update github` |
 | List metadata or groups | `keyper list` · `keyper group list` |
 | Suspend access or remove a credential | `keyper disable github` · `keyper delete github` |

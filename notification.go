@@ -136,8 +136,7 @@ func reviewDialog(view Inspection, m messages) dialogRequest {
 	return dialogRequest{Title: m.text("Fine Keyper — Allow this call?"), Approve: approve, Summary: summary, Review: details}
 }
 
-// This function is reachable only from a locally committed proposal or
-// a password-authenticated owner recovery pass. The decision is never
+// Only locally stored tickets are eligible. The decision is never
 // taken from an RPC field or from the submitting agent.
 func (v *Vault) promptTicket(view Inspection, seconds int, verify func() bool, call reviewCall) (string, error) {
 	request := reviewDialog(view, locale())
@@ -166,6 +165,21 @@ func (v *Vault) promptTicket(view Inspection, seconds int, verify func() bool, c
 	case "reject":
 		j.Op = "approval.reject"
 	case "approve":
+		if view.Mode == ask {
+			// A separate secure prompt on the owner's desktop. Never read
+			// passwords from the caller, the service terminal or an RPC field.
+			input, e := v.dialog(ctx, dialogRequest{approvalPassword: true, Prompt: tr("Confirm approval · Vault password") + " · " + view.Name})
+			defer clear(input.Values)
+			if e != nil || ctx.Err() != nil || input.Choice != "input" || len(input.Values) != 1 || input.Values[0] == "" {
+				return "later", nil
+			}
+			keys, e := v.auth(input.Values[0])
+			clear(keys)
+			if e != nil {
+				return "", e
+			}
+			j.passwordVerified = true
+		}
 		if verify != nil && !verify() {
 			return "", fmt.Errorf("source file changed during review; ticket %s remains pending", view.ID)
 		}
@@ -199,7 +213,7 @@ func (v *Vault) promptSubmitted(j Job, key []byte, actor Actor, d Decision) (any
 		return d, nil
 	}
 	rights, err := s.rights(actor)
-	if err != nil || rights.Reviewer || rights.Permissions[t.Info.Op] != ask {
+	if err != nil || rights.Reviewer || !needsReview(rights.Permissions[t.Info.Op]) {
 		return d, nil
 	}
 	me := localActor("")

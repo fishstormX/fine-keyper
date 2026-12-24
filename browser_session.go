@@ -62,12 +62,15 @@ func (h *serviceHost) setVerification(j Job, auth string) (any, error) {
 
 var terminalApproval = errors.New("code approval requires a terminal: keyper action approve NAME (add --allow-plaintext for inject)")
 
-func (h *serviceHost) decideBrowser(j Job, key []byte) (any, error) {
+func (h *serviceHost) decideBrowser(j Job, key []byte, verify bool) (any, error) {
 	var result RequestInfo
 	err := h.v.change(key, func(s *State) error {
 		t, ok := s.Tickets[j.Ticket]
 		if !ok || j.Updated != t.Info.Snapshot {
 			return stale
+		}
+		if j.Op == "approval.approve" && verify && !j.passwordVerified && s.reviewInfo(t.Info).Mode != askNoPassword {
+			return badPassword
 		}
 		if j.Op == "approval.approve" && (t.Info.Op == "action.add" || t.Info.Op == "key.use") {
 			a, err := parse(s.Actions[t.Info.Name].Source)

@@ -389,7 +389,13 @@ try {
   await grant("key.delete", "deny");
   await grant("key.use", "deny");
   await addSubject("Add role", "codex");
-  await grant("action.add", "ask");
+  assert.equal(await page.locator(".permission-guide dd").count(), 4);
+  const choices = page.locator('[data-operation="key.use"] [data-mode]');
+  assert.equal(await choices.count(), 4);
+  for (const choice of await choices.all()) {
+    assert.ok(await choice.getAttribute("title"));
+  }
+  await grant("action.add", "ask_no_password");
   await grant("key.use", "ask");
   await grant("key.delete", "ask");
   await click("Review changes");
@@ -404,6 +410,24 @@ try {
     JSON.parse(cli("permissions", "--json")).permissions["key.use"],
     "deny",
   );
+  writeFileSync(file, source.replace("demo.yaml", "codex.new"));
+  const request = JSON.parse(
+    cli("--role", "codex", "action", "request", file, "--json", "--terminal"),
+  );
+  assert.equal(request.status, "pending");
+  await tab("Pending approvals");
+  await page.locator(".ticket").filter({ hasText: "codex.new" }).waitFor();
+  await click("Review");
+  await sessionClick("Review and approve");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(
+    JSON.parse(
+      cli("--role", "codex", "approvals", "status", request.ticket, "--json"),
+    ).status,
+    "approved",
+  );
+  await tab("Settings");
+  await page.getByText("Configured", { exact: true }).waitFor();
   await verify.click();
   await confirm("Turn off password checks");
   await page.locator('[role="switch"][aria-checked="false"]').waitFor();
@@ -412,7 +436,7 @@ try {
   ).permissions;
   assert.equal(permissions["key.use"], "ask");
   assert.equal(permissions["key.delete"], "ask");
-  assert.equal(permissions["action.add"], "ask");
+  assert.equal(permissions["action.add"], "ask_no_password");
   assert.equal(permissions["key.read"], "deny");
   const deletion = JSON.parse(
     cli("--role", "codex", "delete", "cloud-staging", "--terminal", "--json"),
@@ -423,6 +447,15 @@ try {
   await page.locator(".ticket").filter({ hasText: "cloud-staging" }).waitFor();
   await click("Review");
   await dialog.getByText("Approval applies this change immediately.").waitFor();
+  await field("password", "invalid-test-value");
+  await click("Review and approve");
+  await dialog.getByRole("alert").waitFor();
+  assert.equal(
+    JSON.parse(
+      cli("--role", "codex", "approvals", "status", deletion.ticket, "--json"),
+    ).status,
+    "pending",
+  );
   await click("Close");
   await click("Reject");
   await sessionClick("Reject");

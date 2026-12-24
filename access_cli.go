@@ -203,6 +203,62 @@ func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
 	return result, err, true
 }
 
+func (v *Vault) approvalKeys() ([]byte, error) {
+	pw, err := v.input("Vault password", false)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := v.auth(pw)
+	if err != nil {
+		return nil, err
+	}
+	clear(keys[32:])
+	return keys[:32], nil
+}
+
+// A keyring unlock cannot prove human presence. Never turn it
+// into owner privileges based on a TTY, which a caller could create itself.
+func (v *Vault) confirmOnDesktop(id string) (any, error) {
+	key, err := v.auto()
+	if err != nil {
+		return nil, nil
+	}
+	defer clear(key)
+	s, _, err := v.read(key)
+	if err != nil {
+		return nil, err
+	}
+	me := localActor("")
+	if me.ID == "" || s.Access == nil || s.Access.Users[s.Access.IDs[me.ID]].Reviewer {
+		return nil, nil
+	}
+	t, ok := s.Tickets[id]
+	if !ok || s.reviewInfo(t.Info).Mode != askNoPassword {
+		return nil, nil
+	}
+	view, err := s.inspect(t)
+	if err != nil {
+		return nil, err
+	}
+	if view.Review == nil || view.Review.Type != "http" {
+		return nil, nil
+	}
+	release := v.claimDialog(id)
+	if release == nil {
+		return view.RequestInfo, nil
+	}
+	defer release()
+	var result any
+	choice, err := v.promptTicket(view, 0, nil, func(j Job) (any, error) {
+		result, err = v.useAs(j, key, me, true)
+		return result, err
+	})
+	if choice == "later" {
+		return view.RequestInfo, nil
+	}
+	return result, err
+}
+
 func (v *Vault) approvals(args []string) (any, error) {
 	op, id := arg(args, 0), arg(args, 1)
 	if op == "status" {
@@ -213,16 +269,36 @@ func (v *Vault) approvals(args []string) (any, error) {
 	}
 	call := v.local
 	if !v.remote && !has(args, "--reviewer") {
-		pw, err := v.input("Vault password", false)
+		if op == "approve" && v.dialog != nil {
+			if result, err := v.confirmOnDesktop(id); result != nil || err != nil {
+				return result, err
+			}
+		}
+		key, err := v.approvalKeys()
 		if err != nil {
 			return nil, err
 		}
-		keys, err := v.auth(pw)
-		if err != nil {
-			return nil, err
+		defer clear(key)
+		call = func(j Job) (any, error) {
+			if j.Op == "approval.approve" && !j.passwordVerified {
+				j.passwordVerified = op == "approve" && j.Ticket == id
+				if op == "watch" {
+					s, _, err := v.read(key)
+					if err != nil {
+						return nil, err
+					}
+					if s.reviewInfo(s.Tickets[j.Ticket].Info).Mode == ask {
+						proof, e := v.approvalKeys()
+						if e != nil {
+							return nil, e
+						}
+						clear(proof)
+						j.passwordVerified = true
+					}
+				}
+			}
+			return v.useAs(j, key, localActor(""), true)
 		}
-		defer clear(keys)
-		call = func(j Job) (any, error) { return v.useAs(j, keys[:32], localActor(""), true) }
 	}
 	switch op {
 	case "list":

@@ -69,6 +69,10 @@ func command(ctx context.Context, a Action, fields, inputs map[string]string) (a
 	if guarded(b.Bytes(), fields) != nil {
 		return nil, errOutput
 	}
+	var decoded any
+	if json.Unmarshal(b.Bytes(), &decoded) == nil && guardResult(decoded, fields) != nil {
+		return nil, errOutput
+	}
 	return b.String(), nil
 }
 
@@ -178,6 +182,9 @@ func python(ctx context.Context, a Action, fields, inputs map[string]string) (an
 			out.Close()
 			if c.Wait() != nil {
 				return nil, errProgram
+			}
+			if err := guardResult(result, fields); err != nil {
+				return nil, err
 			}
 			return result, nil
 		}

@@ -13,10 +13,29 @@ import (
 )
 
 const (
-	allow = "allow"
-	ask   = "ask"
-	deny  = "deny"
+	allow         = "allow"
+	ask           = "ask"
+	askNoPassword = "ask_no_password"
+	deny          = "deny"
 )
+
+func needsReview(mode string) bool { return mode == ask || mode == askNoPassword }
+
+// Only the legacy users format intersects the account and role grants.
+func stricterMode(account, role string) string {
+	for _, mode := range []string{account, role} {
+		if mode != allow && !needsReview(mode) {
+			return deny
+		}
+	}
+	if account == ask || role == ask {
+		return ask
+	}
+	if account == askNoPassword || role == askNoPassword {
+		return askNoPassword
+	}
+	return allow
+}
 
 var operations = []string{"action.add", "action.delete", "action.disable", "key.add", "key.update", "key.delete", "key.enable", "key.disable", "key.use"}
 var forbidden = errors.New("permission denied")
@@ -71,8 +90,8 @@ func resolveAccess(c Access) (*Access, error) {
 	}
 	check := func(g Grants) error {
 		for op, mode := range g {
-			if !slices.Contains(operations, op) || mode != allow && mode != ask && mode != deny {
-				return errors.New("unknown permission or mode; use allow, ask or deny")
+			if !slices.Contains(operations, op) || mode != allow && !needsReview(mode) && mode != deny {
+				return errors.New("unknown permission or mode; use deny, ask, ask_no_password or allow")
 			}
 		}
 		return nil
@@ -147,7 +166,7 @@ func (s *State) rights(a Actor) (Rights, error) {
 		}
 		r.User = "self"
 		r.Permissions["key.use"] = allow
-		r.Permissions["action.add"] = ask
+		r.Permissions["action.add"] = askNoPassword
 		return r, nil
 	}
 	name, ok := s.Access.IDs[a.ID]
@@ -179,12 +198,7 @@ func (s *State) rights(a Actor) (Rights, error) {
 	r.Reviewer = u.Reviewer && a.Role == ""
 	for op, mode := range u.Permissions {
 		if a.Role != "" {
-			cap := s.Access.Roles[a.Role][op]
-			if cap == "" || cap == deny {
-				mode = deny
-			} else if cap == ask && mode == allow {
-				mode = ask
-			}
+			mode = stricterMode(mode, s.Access.Roles[a.Role][op])
 		}
 		r.Permissions[op] = mode
 	}

@@ -18,6 +18,7 @@ type Ticket struct {
 }
 
 type RequestInfo struct {
+	Mode     string `json:"mode,omitempty"`
 	ID       string `json:"id"`
 	Actor    Actor  `json:"actor"`
 	Op       string `json:"op"`
@@ -129,9 +130,23 @@ func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
 	return info, nil
 }
 
+// Derive presentation metadata from the vault, including for tickets
+// created before the four-level permissions model. Never trust client modes.
+func (s *State) reviewInfo(info RequestInfo) RequestInfo {
+	info.Mode = ""
+	if s.Access != nil {
+		if r, err := s.rights(info.Actor); err == nil {
+			info.Mode = r.Permissions[info.Op]
+		}
+	}
+	return info
+}
+
+var passwordRequired = errors.New("this approval requires the owner's vault password")
+
 func (s *State) inspect(t Ticket) (Inspection, error) {
 	info := t.Info
-	out := Inspection{RequestInfo: info}
+	out := Inspection{RequestInfo: s.reviewInfo(info)}
 	if info.Expires <= time.Now().Unix() || info.Status != "pending" {
 		return out, stale
 	}
@@ -205,6 +220,9 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 	if err != nil || rights.Permissions[info.Op] == deny {
 		return info, forbidden
 	}
+	if rights.Permissions[info.Op] == ask && (!owner || !j.passwordVerified) {
+		return info, passwordRequired
+	}
 	switch info.Op {
 	case "key.use":
 		if view.Review.Type != "http" && (j.Confirm != info.Name || len(view.Review.Inject) > 0 && !j.AllowPlaintext) {
@@ -231,7 +249,7 @@ func (s *State) activeRequests(now int64) []RequestInfo {
 	items := []RequestInfo{}
 	for _, t := range s.Tickets {
 		if t.Info.Expires > now && t.Info.Status == "pending" {
-			items = append(items, t.Info)
+			items = append(items, s.reviewInfo(t.Info))
 		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Expires < items[j].Expires })
@@ -250,7 +268,7 @@ func (s *State) approvalRead(j Job, a Actor, reviewer bool) (any, error) {
 		if !ok || t.Info.Actor != a || t.Info.Expires <= now {
 			return nil, stale
 		}
-		return t.Info, nil
+		return s.reviewInfo(t.Info), nil
 	}
 	if !reviewer {
 		return nil, forbidden
@@ -368,7 +386,7 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return forbidden
 		}
 		mode := rights.Permissions[op]
-		if mode != allow && mode != ask {
+		if mode != allow && !needsReview(mode) {
 			return fmt.Errorf("%w: %s", forbidden, op)
 		}
 		if op == "key.add" || op == "key.update" {
@@ -391,13 +409,13 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return err
 		}
 		if j.Ticket != "" {
-			if op != "key.use" || mode != ask {
+			if op != "key.use" || !needsReview(mode) {
 				return stale
 			}
 			if err = s.consume(a, j, fp); err != nil {
 				return err
 			}
-		} else if mode == ask {
+		} else if needsReview(mode) {
 			info, err := s.queue(a, op, Job{Name: j.Name, Item: j.Item, Values: j.Values})
 			if err != nil {
 				return err

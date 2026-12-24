@@ -156,7 +156,7 @@
 }
 .levels {
   display: grid;
-  grid-template-columns: 0.78fr 1.15fr 1.25fr;
+  grid-template-columns: 0.72fr 1fr 1.23fr 1fr;
   background: var(--bg);
   padding: 3px;
   border-radius: 9px;
@@ -188,6 +188,10 @@
 .levels [aria-pressed="true"][data-mode="ask"],
 .actual[data-mode="ask"] {
   color: var(--accent);
+}
+.levels [aria-pressed="true"][data-mode="ask_no_password"] {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 .levels [aria-pressed="true"][data-mode="allow"],
 .actual[data-mode="allow"] {
@@ -299,5 +303,51 @@
   }
   .access .subjects .subject small {
     display: none;
+  }
+}
+
+.permission-guide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 22px;
+  padding: 16px 22px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+}
+.permission-guide > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.permission-guide dt {
+  font-size: 13px;
+  font-weight: 650;
+  flex: 0 0 auto;
+  max-width: 40%;
+  color: var(--accent);
+}
+.permission-guide dd {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+.permission-guide [data-level="allow"] dt {
+  color: var(--good);
+}
+.permission-guide [data-level="deny"] dt {
+  color: var(--bad);
+}
+@container (max-width: 700px) {
+  .permission-guide {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 14px;
+  }
+}
+@container (max-width: 470px) {
+  .levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

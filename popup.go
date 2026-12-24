@@ -29,14 +29,15 @@ var noWindow = errors.New("native input unavailable")
 var cancelled = errors.New("secure input cancelled")
 
 type dialogRequest struct {
-	Approve string   `json:"-"`
-	Icon    string   `json:"icon,omitempty"`
-	Title   string   `json:"title,omitempty"`
-	Summary string   `json:"summary,omitempty"`
-	Labels  messages `json:"labels,omitempty"`
-	Review  string   `json:"review,omitempty"`
-	Prompt  string   `json:"prompt,omitempty"`
-	Confirm bool     `json:"confirm,omitempty"`
+	approvalPassword bool
+	Approve          string   `json:"-"`
+	Icon             string   `json:"icon,omitempty"`
+	Title            string   `json:"title,omitempty"`
+	Summary          string   `json:"summary,omitempty"`
+	Labels           messages `json:"labels,omitempty"`
+	Review           string   `json:"review,omitempty"`
+	Prompt           string   `json:"prompt,omitempty"`
+	Confirm          bool     `json:"confirm,omitempty"`
 }
 type dialogResponse struct {
 	Choice string   `json:"choice"`
@@ -61,6 +62,14 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 		return reply, noWindow
 	}
 	if runtime.GOOS == "linux" {
+		if request.approvalPassword {
+			raw, err := exec.CommandContext(ctx, "/usr/bin/zenity", "--password", "--title=Fine Keyper · "+request.Prompt).Output()
+			defer clear(raw)
+			if err != nil {
+				return dialogResponse{}, cancelled
+			}
+			return dialogResponse{Choice: "input", Values: []string{strings.TrimSuffix(string(raw), "\n")}}, nil
+		}
 		if request.Review == "" {
 			return reply, noWindow
 		}

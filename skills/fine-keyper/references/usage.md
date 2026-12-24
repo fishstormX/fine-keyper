@@ -4,6 +4,8 @@
 - No suitable action yet: submit a reference-only proposal once with `keyper action request FILE.yaml --json`. Separate Python files use `--script FILE.py` and always need owner review. Do not include literal credentials, commands or plaintext grants in agent-generated proposals.
 - Locked: access-controlled vaults need the owner to unlock locally. Only unscoped vaults accept anonymous encrypted proposals. Runs must wait for the owner to unlock locally. Never request or supply the password.
 - Missing credential: ask the owner to configure the Managed credential locally. Stop if the intended binding is unclear.
+- Never output a key through a CLI command or Python. Do not print, log, return, encode or include secret values in exceptions, stdout, stderr or chat. If a result appears to contain a secret, stop and report the exposure without quoting it. Never retry to bypass the output guard.
+- Both `ask` and `ask_no_password` require a fresh human decision. The owner enters the vault password for `ask` only. Approval covers one operation. Adding an action approves its definition. Each run follows `key.use` independently.
 - Interactive submission may wait for a human desktop decision. Leave the window alone. `--json` preserves desktop prompts. Use `--json --terminal` for structured output without dialogs.
 - Pending: retain the public ticket ID, user-assigned role and trusted socket. Check status without resubmitting. Never approve or reject a request.
 - Name conflict or changed executable: report the action name and stop. Do not overwrite or resubmit with another name. The owner can review locally. Do not access the management session or approve anything.

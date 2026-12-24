@@ -152,7 +152,7 @@ func TestDialogBoundaries(t *testing.T) {
 
 func TestPromptRunConsumesOnce(t *testing.T) {
 	v, key, a, _ := configuredVault(t)
-	var hits, windows atomic.Int32
+	var hits, windows, passwords atomic.Int32
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if r.Header.Get("Authorization") != "Bearer "+fixture {
@@ -165,6 +165,10 @@ func TestPromptRunConsumesOnce(t *testing.T) {
 	httpClient.Transport = srv.Client().Transport
 	defer func() { httpClient.Transport = old }()
 	v.dialog = func(ctx context.Context, q dialogRequest) (dialogResponse, error) {
+		if q.approvalPassword {
+			passwords.Add(1)
+			return dialogResponse{Choice: "input", Values: []string{pass}}, nil
+		}
 		windows.Add(1)
 		if strings.Contains(q.Review, fixture) {
 			t.Fatal("plaintext exposed")
@@ -189,7 +193,7 @@ func TestPromptRunConsumesOnce(t *testing.T) {
 	if _, err = v.useAs(j, key, a, false); err == nil {
 		t.Fatal("replayed")
 	}
-	if hits.Load() != 1 || windows.Load() != 2 {
+	if hits.Load() != 1 || windows.Load() != 2 || passwords.Load() != 2 {
 		t.Fatal("unexpected runs or prompts")
 	}
 }

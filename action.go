@@ -226,6 +226,13 @@ func (s *State) action(j Job) error {
 			if err != nil || fp != i.Snapshot {
 				continue
 			}
+			rights, err := s.rights(i.Actor)
+			if err != nil || rights.Permissions[i.Op] == deny {
+				return forbidden
+			}
+			if rights.Permissions[i.Op] == ask && !j.passwordVerified {
+				return passwordRequired
+			}
 			if err = s.approve(j); err != nil {
 				return err
 			}
@@ -398,8 +405,14 @@ func guarded(data []byte, fields map[string]string) error {
 		return errOutput
 	}
 	for _, v := range fields {
+		if v == "" {
+			continue
+		}
+		raw := []byte(v)
 		q, _ := json.Marshal(v)
-		for _, s := range []string{v, string(q[1 : len(q)-1]), url.QueryEscape(v), url.PathEscape(v), base64.StdEncoding.EncodeToString([]byte(v)), b64.EncodeToString([]byte(v))} {
+		h := hex.EncodeToString(raw)
+		// The unpadded encodings also match the corresponding padded forms.
+		for _, s := range []string{v, string(q[1 : len(q)-1]), url.QueryEscape(v), url.PathEscape(v), base64.RawStdEncoding.EncodeToString(raw), b64.EncodeToString(raw), h, strings.ToUpper(h)} {
 			if len(s) > 0 && bytes.Contains(data, []byte(s)) {
 				return errOutput
 			}
@@ -407,6 +420,17 @@ func guarded(data []byte, fields map[string]string) error {
 	}
 	return nil
 }
+
+// Inspect decoded values as well as the bytes crossing a child process
+// boundary, so JSON quoting does not hide a reflected field.
+func guardResult(value any, fields map[string]string) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return errOutput
+	}
+	return guarded(data, fields)
+}
+
 func call(ctx context.Context, a Action, fields, inputs map[string]string) (any, error) {
 	r := render{fields: fields, inputs: inputs}
 	return r.call(ctx, a)
@@ -502,8 +526,7 @@ func (v *Vault) execute(key []byte, name string, inputs map[string]string, s Sta
 		out, err = command(ctx, a, fields, inputs)
 	}
 	if err == nil {
-		buf, _ := json.Marshal(out)
-		err = guarded(buf, fields)
+		err = guardResult(out, fields)
 	}
 	status := "run.ok"
 	if err != nil {

@@ -27,7 +27,7 @@ func usageText() string {
   keyper add NAME [--mode managed|manual] [--fields token,username]
                   [--group default] [--tags work,api] [--description TEXT]
   keyper update NAME [...]          ` + tr("Replace all fields and revoke approvals") + `
-  keyper list | get NAME | delete NAME | enable NAME | disable NAME
+  keyper list | delete NAME | enable NAME | disable NAME
   keyper group list | group create NAME
   keyper provider list | provider show NAME
   keyper action list | show NAME | export NAME | delete NAME | disable NAME
@@ -46,6 +46,8 @@ func usageText() string {
   keyper audit list [--owner]
   keyper skill install|status|uninstall [--all | --agent NAME]
 ` + strings.Join([]string{
+		tr("Permissions: deny, ask (password), ask_no_password (confirmation only), allow."),
+		tr("Manual credentials can only be revealed in the dashboard."),
 		tr("Use --owner with the vault password for local management. Delegated reviewers use approvals list --reviewer."),
 		tr("The dashboard opens at http://127.0.0.1:17861 by default. Use --no-open to skip the browser."),
 		tr("Manage users and roles in keyper ui → Settings → Access & approvals."),
@@ -324,15 +326,14 @@ func cli(a []string) (any, error) {
 			}
 			return b.Source, nil
 		}
-	case "add", "update", "get", "delete", "enable", "disable":
+	case "get":
+		return nil, errors.New("Manual credentials can only be revealed in the dashboard.")
+	case "add", "update", "delete", "enable", "disable":
 		if !validName.MatchString(name) {
 			return nil, invalid
 		}
 	default:
 		return nil, errors.New("unknown command; see keyper --help")
-	}
-	if op == "get" && !term.IsTerminal(int(os.Stdin.Fd())) {
-		return nil, errors.New("manual retrieval requires an interactive terminal")
 	}
 	p, err := v.input("Vault password", false)
 	if err != nil {
@@ -533,6 +534,7 @@ func manageAction(v *Vault, a []string) (any, error) {
 			return map[string]any{"valid": true, "approved": s.approved(n, b), "digest": r.Digest, "inject": r.Inject}, nil
 		}
 		j.Op = "action.approve"
+		j.passwordVerified = true
 		j.AllowPlaintext = has(a[2:], "--allow-plaintext")
 		if err = confirmReview(&j, r, os.Stdin, os.Stderr); err != nil {
 			return nil, err

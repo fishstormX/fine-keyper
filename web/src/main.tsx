@@ -35,7 +35,12 @@ import {
   type ActionDetails,
   type Template,
 } from "./Templates";
-import { AccessSettings, operations } from "./AccessSettings";
+import {
+  AccessSettings,
+  operations,
+  modeLabels,
+  type Mode,
+} from "./AccessSettings";
 
 type Item = {
   name: string;
@@ -54,6 +59,7 @@ type Action = {
   rule?: string;
 };
 type Ticket = {
+  mode?: Mode;
   id: string;
   name: string;
   actor: { id: string; role?: string };
@@ -475,6 +481,11 @@ function App() {
         <bdi>{accounts?.[ticket.actor.id] || t("Unknown account")}</bdi> ·{" "}
         {t("Model role")} <bdi>{ticket.actor.role || t("Default role")}</bdi>
         <br />
+        {(ticket.mode === "ask" || ticket.mode === "ask_no_password") && (
+          <>
+            <strong>{t(modeLabels[ticket.mode])}</strong> ·{" "}
+          </>
+        )}
         {remaining(ticket)}
         {expired(ticket) ? t("Expired") : t("Expires")} ·{" "}
         {new Date(ticket.expires * 1000).toLocaleString(lang)}
@@ -535,6 +546,12 @@ function App() {
     "approval.reject": t("Reject"),
     result: t("Result"),
   };
+  const approvalMode =
+    f?.op === "approval.approve" ? f.ticket?.mode : undefined;
+  const requiresPassword =
+    f?.op === "ui.verification" ||
+    approvalMode === "ask" ||
+    (approvalMode !== "ask_no_password" && v.uiVerify);
   const codeReview =
     f?.op === "action.approve" || (f?.op === "approval.approve" && !!f.type);
   const editing = f?.op === "add" || f?.op === "update";
@@ -717,7 +734,7 @@ function App() {
             <>
               <p className="page-intro">
                 {t(
-                  "Action approval covers the saved version. Only “Ask for approval” on key use requires a new ticket for each run. Tickets expire after 15 minutes.",
+                  "Approving an action authorizes that version. Both approval modes for key use require a fresh ticket for every run. Tickets expire after 15 minutes.",
                 )}
               </p>
               <div className="ticket-tabs">
@@ -938,7 +955,7 @@ function App() {
                 </div>
                 <p>
                   {t(
-                    "Applies only to the signed-in dashboard. Require the vault password for changes, approvals, runs and manual reveals. Changing this setting always requires the password. CLI authentication is separate.",
+                    "Require the vault password for dashboard changes, runs and manual reveals. Each role’s approval mode takes precedence when approving tickets. Changing this switch always requires the password.",
                   )}
                 </p>
               </article>
@@ -1325,7 +1342,7 @@ function App() {
               </p>
             ) : codeReview && f.type !== "http" ? null : (
               <>
-                {(f.op === "ui.verification" || v.uiVerify) && auth}
+                {requiresPassword && auth}
                 <button className="primary" disabled={busy || !!f.problem}>
                   {titles[f.op]}
                 </button>

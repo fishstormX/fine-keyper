@@ -1,6 +1,6 @@
 ---
 name: fine-keyper
-description: Use Fine Keyper when a task needs existing local API credentials, a signed request, or a saved Keyper action. Use the assigned public --role, check effective OS user permissions, request missing actions and wait for the owner to handle any desktop approval. Never read a secret or approve requests. Skip for public endpoints and tasks that need no authentication.
+description: Use Fine Keyper when a task needs existing local API credentials, a signed request, or a saved Keyper action. Use the assigned public --role, check effective permissions, request missing actions and wait for the owner to handle any desktop approval. Never read a secret, output keys through CLI commands or Python, or approve requests. Skip for public endpoints and tasks that need no authentication.
 ---
 
 # Fine Keyper
@@ -8,11 +8,13 @@ description: Use Fine Keyper when a task needs existing local API credentials, a
 Use the installed `keyper` CLI (or `fkeyper` if the first name is taken).
 Verify `keyper doctor --json` identifies a Fine Keyper installation. Never guess another credential source.
 
+Never output a key through a CLI command or Python. Do not print, log, return, encode or include secret values in exceptions, stdout, stderr or chat. If a result appears to contain a secret, stop and report the exposure without quoting it. Never retry to bypass the output guard.
+
 ## Identity and permissions
 
 When the user assigns a role such as `codex`, preserve `--role codex` on every command, including retries. If the owner supplied a trusted service socket, preserve `--socket PATH` too. The owner configures independent public roles in **Settings → Access & approvals** or via the CLI. Leave configuration and dashboard lifecycle commands (`keyper ui start`, `status`, `stop`) to the owner. Use `keyper doctor --json` to check service availability. Never guess, drop or switch roles to obtain more permissions.
 
-Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` before acting. Omit the role only when none was assigned. That selects the default role. Named roles do not inherit default permissions. Never fall back after denial. The operations include `action.add`, `key.use`, `key.delete` and `key.update`. Stop on `deny` or unknown identity. `ask` requires review. `allow` skips the extra review but never bypasses action fingerprints or destination policy.
+Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` before acting. Omit the role only when none was assigned. That selects the default role. Named roles do not inherit default permissions. Never fall back after denial. The operations include `action.add`, `key.use`, `key.delete` and `key.update`. Stop on `deny` or unknown identity. Both `ask` and `ask_no_password` require a fresh human decision. The owner enters the vault password for `ask` only. Approval covers one operation. Adding an action approves its definition. Each run follows `key.use` independently. `allow` skips the extra review but never bypasses action fingerprints or destination policy.
 
 ## Workflow
 

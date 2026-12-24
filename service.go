@@ -33,6 +33,8 @@ type Job struct {
 	PromptSeconds int     `json:"promptSeconds,omitempty"`
 	CheckSource   bool    `json:"checkSource,omitempty"`
 	verify        func() bool
+	// Set in-process only, after authenticating the owner for this decision.
+	passwordVerified bool
 
 	Role   string `json:"role,omitempty"`
 	Ticket string `json:"ticket,omitempty"`
@@ -311,20 +313,30 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 		}
 		defer clear(keys)
 		return h.v.admin(j, keys)
-	case "run", "action.request", "approval.approve", "approval.reject", "action.approve", "action.save", "template.save", "template.delete":
-		if verify {
+	case "approval.approve":
+		if j.Password != "" {
+			keys, err := h.v.auth(j.Password)
+			if err != nil {
+				return nil, err
+			}
+			clear(keys)
+			j.passwordVerified = true
+		}
+	case "run", "action.request", "approval.reject", "action.approve", "action.save", "template.save", "template.delete":
+		if verify || (j.Op == "action.approve" && j.Password != "") {
 			keys, err := h.browserKeys(j.Password, auth)
 			if err != nil {
 				return nil, err
 			}
 			clear(keys)
+			j.passwordVerified = true
 		}
 	default:
 		return nil, forbidden
 	}
 	j.Password = ""
 	if j.Op == "approval.approve" || j.Op == "approval.reject" {
-		return h.decideBrowser(j, key)
+		return h.decideBrowser(j, key, verify)
 	}
 	if j.Op == "action.request" || j.Op == "run" {
 		return h.v.useAs(j, key, localActor(""), true)

@@ -21,13 +21,21 @@ export const operations = {
   "key.disable": "Disable a key",
   "key.delete": "Delete a key",
 } as const;
-const levels = ["deny", "ask", "allow"] as const;
-const modeLabels = {
+const levels = ["deny", "ask", "ask_no_password", "allow"] as const;
+export const modeLabels = {
   deny: "Deny",
   ask: "Ask for approval",
+  ask_no_password: "Passwordless approval",
   allow: "No extra approval",
 } as const;
-type Mode = (typeof levels)[number];
+const modeDescriptions = {
+  deny: "This role cannot perform this operation.",
+  ask: "Approve each request with the vault password. Each approval is valid once.",
+  ask_no_password:
+    "Confirm each request without entering the vault password. Each approval is valid once.",
+  allow: "This role can proceed without a separate permission prompt.",
+} as const;
+export type Mode = (typeof levels)[number];
 type Op = keyof typeof operations;
 const ops = Object.keys(operations) as Op[];
 type Grants = Partial<Record<Op, Mode>>;
@@ -50,7 +58,10 @@ type Props = {
 function config(view: View): Config {
   const c = view.suggested ?? view.access;
   if (!c)
-    return { default: { "action.add": "ask", "key.use": "allow" }, roles: {} };
+    return {
+      default: { "action.add": "ask_no_password", "key.use": "allow" },
+      roles: {},
+    };
   return {
     default: c.default,
     roles: Object.fromEntries(
@@ -242,6 +253,14 @@ export function AccessSettings({
         </em>
       </div>
       {legacyWarning}
+      <dl className="permission-guide">
+        {levels.map((level) => (
+          <div key={level} data-level={level}>
+            <dt>{t(modeLabels[level])}</dt>
+            <dd>{t(modeDescriptions[level])}</dd>
+          </div>
+        ))}
+      </dl>
       <div className="access-layout" inert={busy}>
         <aside className="subjects">
           <div>
@@ -360,6 +379,7 @@ export function AccessSettings({
                         key={level}
                         aria-pressed={selected === level}
                         data-mode={level}
+                        title={t(modeDescriptions[level])}
                         onClick={() => setMode(op, level)}
                       >
                         {t(modeLabels[level])}

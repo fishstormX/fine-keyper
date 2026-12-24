@@ -91,6 +91,7 @@ func TestUserRoleCeiling(t *testing.T) {
 }
 func TestRequestReviewAndOneUse(t *testing.T) {
 	v, key, agent, reviewer := configuredVault(t)
+	enablePasswordlessReview(t, v, key)
 	var hits atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -173,6 +174,7 @@ func TestRequestReviewAndOneUse(t *testing.T) {
 }
 func TestManagedReview(t *testing.T) {
 	v, key, agent, reviewer := configuredVault(t)
+	enablePasswordlessReview(t, v, key)
 	use := func(j Job, a Actor) any { t.Helper(); x, err := v.useAs(j, key, a, false); must(t, err); return x }
 	j := Job{Op: "key.add", Name: "new", Item: Credential{Name: "new", Mode: "managed"}, Values: map[string]string{"token": fixture}}
 	use(j, agent)
