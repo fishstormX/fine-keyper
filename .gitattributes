@@ -1,0 +1,3 @@
+# Keep embedded templates and scripts byte-identical across checkouts.
+* text=auto eol=lf
+*.png binary

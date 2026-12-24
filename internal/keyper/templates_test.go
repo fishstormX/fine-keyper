@@ -92,11 +92,20 @@ func TestActionDescriptions(t *testing.T) {
 	if original == digest {
 		t.Fatal("editing a description must change the approved snapshot")
 	}
-	legacy := strings.Replace(src, "description: \""+a.Description+"\"\n", "", 1)
-	old, err := action.Parse(legacy)
-	must(t, err)
-	if old.Description != "" || describeAction(legacy).Target != a.URL {
-		t.Fatal("old actions must work without an explicit description")
+}
+
+func TestLegacyActionWithoutDescription(t *testing.T) {
+	const origin = "https://example.invalid"
+	src := demoSource("legacy", origin)
+	for name, ending := range map[string]string{"LF": "\n", "CRLF": "\r\n"} {
+		t.Run(name, func(t *testing.T) {
+			legacy := strings.ReplaceAll(src, "\n", ending)
+			old, err := action.Parse(legacy)
+			must(t, err)
+			if old.Description != "" || describeAction(legacy).Target != origin+"/user" {
+				t.Fatal("old actions must work without an explicit description")
+			}
+		})
 	}
 }
 
