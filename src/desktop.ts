@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type SpawnOptionsWithStdioTuple } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -103,6 +103,19 @@ export function windowsDialogStatus(tty: boolean) {
   } catch {}
   return "dialog_helper_failed";
 }
+export function dialogOptions(
+  deadline: number,
+): SpawnOptionsWithStdioTuple<"pipe", "pipe", "ignore"> {
+  return {
+    timeout: Math.max(1, deadline - Date.now()),
+    killSignal: "SIGKILL",
+    // SW_HIDE can leave a successfully created WinForms dialog invisible.
+    windowsHide: false,
+    cwd: win ? systemDir : undefined,
+    stdio: ["pipe", "pipe", "ignore"],
+    env: mac ? { PATH: "/usr/bin:/bin", HOME: process.env.HOME } : process.env,
+  };
+}
 export async function dialog(
   q: Dialog,
   deadline = Date.now() + 120000,
@@ -111,17 +124,7 @@ export async function dialog(
   function run(exe: string, args: string[], data: string) {
     return new Promise<{ code: number | null; raw: string } | undefined>(
       (resolve) => {
-        const child = spawn(exe, args, {
-          timeout: Math.max(1, deadline - Date.now()),
-          killSignal: "SIGKILL",
-          // windowsHide also sets SW_HIDE on the first GUI window.
-          windowsHide: false,
-          cwd: win ? systemDir : undefined,
-          stdio: ["pipe", "pipe", "ignore"],
-          env: mac
-            ? { PATH: "/usr/bin:/bin", HOME: process.env.HOME }
-            : process.env,
-        });
+        const child = spawn(exe, args, dialogOptions(deadline));
         let raw = "";
         child.stdout.setEncoding("utf8").on("data", (s) => {
           raw += s;

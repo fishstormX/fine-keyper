@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { asset, shell, win } from "../dist/common.js";
+import { dialogOptions } from "../dist/desktop.js";
 import { windowsDesktop, windowsDialogArgs } from "../dist/windows.js";
 
 test("Windows desktop checks reject services, Core and inaccessible desktops and release each handle", () => {
@@ -39,6 +40,12 @@ test("Windows desktop checks reject services, Core and inaccessible desktops and
     }),
     "desktop_check_failed",
   );
+});
+
+test("password and approval dialogs launch without hiding the WinForms window", () => {
+  const options = dialogOptions(Date.now() + 15000);
+  assert.equal(options.windowsHide, false);
+  assert.deepEqual(options.stdio, ["pipe", "pipe", "ignore"]);
 });
 
 test("Windows PowerShell receives only the fixed script on its command line", () => {
@@ -86,8 +93,8 @@ test(
       const result = spawnSync(shell, windowsDialogArgs(), {
         input: JSON.stringify({ probe: true, labels, ...form }),
         encoding: "utf8",
-        windowsHide: true,
-        timeout: 15000,
+        ...dialogOptions(Date.now() + 15000),
+        stdio: "pipe",
       });
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout, "ready");
