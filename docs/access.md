@@ -68,7 +68,7 @@ keyper --role codex action request providers/github.yaml --wait --timeout 300
 keyper --role codex run github.example --wait --timeout 300
 ```
 
-A new request first saves a pending ticket. If the vault can review it, a built-in HTTPS proposal requiring manual review opens a native dialog immediately on the owner's desktop. The same applies to each HTTPS run requiring review. This works directly with an available OS keyring or through the existing unlocked service. No watcher is needed. For a service call, the owner decides on the service desktop. A socket caller cannot send an approval through the prompt. With access configured only `ask` and `ask_no_password` trigger this dialog. A proposal under `allow` still needs a matching policy or separate manual approval.
+A new request first saves a pending ticket. If the vault can review it, a built-in HTTPS proposal requiring manual review opens a native dialog immediately on the owner's desktop. The same applies to each HTTPS run requiring review. This works directly with an available OS keyring or through the existing unlocked service. No watcher is needed. For a service call, the owner decides on the service desktop. A socket caller cannot send an approval through the prompt. With access configured, only `ask` and `ask_no_password` automatically open this dialog on submission. A proposal under `allow` still needs a matching policy or separate manual approval.
 
 The approval button distinguishes **Allow future calls** from **Allow once**. Check the requesting role, action, credential, description and HTTPS request. The method (GET by default) and origin are fixed by the action. A proposal shows the path template. A single run shows the path with public inputs substituted and escaped. The preview omits query parameters and headers. Open **Details** to check the exact path, public inputs, fingerprint, ticket ID and full source before approving. Expanding or collapsing details keeps the same ticket and timeout. Linux with Zenity switches views within that timeout. Never put secrets in inputs or source. After approval, `ask` opens a separate secure password prompt. Cancelling keeps the ticket pending. `ask_no_password` skips this step.
 
@@ -78,7 +78,7 @@ The approval button distinguishes **Allow future calls** from **Allow once**. Ch
 
 The requesting role appears as `account.role`, for example `hyxia.codex`. This display label does not change permissions. Expand **Details** to check the two names separately and verify the authenticated user ID (UID on macOS and Linux, SID on Windows). If the name is unavailable, check the ID before deciding. A role is a public label.
 
-Without a dialog, use `--wait` to wait up to 300 seconds by default. A timeout leaves the ticket pending. Tickets expire after 15 minutes. The dashboard counts down in the queue and review dialog, highlights the final minute and removes decision buttons at expiry. The **Expired** tab retains the most recent 128 expired tickets separately from the 256 live slots. Expiry also invalidates an unused single-run grant. The original caller can query `approvals status ID` for `expired`. Submit again for a new ticket. A sealed anonymous submission while locked has no authenticated ticket and becomes an owner draft after unlock.
+Without a dialog, `action request` and `run` return a pending ticket immediately unless given `--wait` (300 seconds by default). A timeout leaves the ticket pending. Tickets expire after 15 minutes. The dashboard counts down in the queue and review dialog, highlights the final minute and removes decision buttons at expiry. The **Expired** tab retains the most recent 128 expired tickets separately from the 256 live slots. Expiry also invalidates an unused single-run grant. The original caller can query `approvals status ID` for `expired`. Submit again for a new ticket. A sealed anonymous submission while locked has no authenticated ticket and becomes an owner draft after unlock.
 
 ### Language
 
@@ -97,7 +97,11 @@ keyper --role codex run github.example --ticket ID --json
 
 An approved run resumes automatically while waiting. Otherwise repeat the same command with the same public inputs and `--ticket ID`. Authorization is bound to the OS identity, role, action snapshot, credential revision and inputs. A run consumes its grant once before execution, even if the external operation fails. An approved mutation is applied by the reviewer. Never repeat a deletion or replacement to collect its result.
 
-**Agents may initiate review.** For a pending HTTPS ticket, run `keyper --role codex approve ID --json` with the original role and ticket ID. This opens the owner's native prompt without granting access or running the action. The owner decides and enters the vault password for `ask`. Without a desktop or after dismissal, the ticket stays pending. Respect Later and never loop prompts. Python, local commands and plaintext injection still need the owner's terminal. Leave `approvals approve` and `action approve` to human reviewers.
+### Reopening a dialog and reviewing on headless Linux
+
+Using the original account and role, an agent can run `keyper --role codex approve ID --json` to reopen a pending built-in HTTPS review. The owner sees the same approval, rejection and deferral options. This command waits only for the dialog. It does not accept `--wait`, execute the action, consume a grant or extend the ticket lifetime. Respect **Later** unless the user asks to reopen the prompt.
+
+Linux needs a graphical session (`DISPLAY` or `WAYLAND_DISPLAY`) and `/usr/bin/zenity`. With no display, missing Zenity, SSH or `--terminal`, the agent’s `approve ID` immediately returns `pending` and the original ID. The owner receives no desktop notification. The agent should report the action name, ticket ID and review command. The owner can use the private terminal commands below with the same vault or review the ticket in **Pending approvals** after signing in. Keyper never asks for a password or confirmation in the agent’s terminal for this command.
 
 ## Review in another terminal
 

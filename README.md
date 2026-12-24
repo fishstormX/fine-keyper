@@ -148,9 +148,32 @@ This example assumes the user assigned `codex` and permits action requests.
 keyper --role codex action request providers/github.yaml --json
 ```
 
-**Agents may initiate review.** For a pending HTTPS ticket, run `keyper --role codex approve ID --json` with the original role and ticket ID. This opens the owner's native prompt without granting access or running the action. The owner decides and enters the vault password for `ask`. Without a desktop or after dismissal, the ticket stays pending. Respect Later and never loop prompts. Python, local commands and plaintext injection still need the owner's terminal. Leave `approvals approve` and `action approve` to human reviewers.
+### What happens when an agent requests approval?
 
-Only after `status` is `approved`, run `keyper --role codex run github.example --json` if the user requested it.
+Built-in HTTPS requests that need review normally open a dialog on submission or execution. For an existing pending ticket, the agent can also run `keyper --role codex approve ID --json` with the original role to bring up the same request. No watcher is needed.
+
+**On a desktop**, the command waits while you review the request on the computer running Keyper. When a local service handles the request, the dialog appears on the service desktop. Check the requesting role, action, credential name, description, HTTP method and destination. Open **Details** to inspect inputs, fingerprint and source.
+
+| Your choice | What happens next |
+| --- | --- |
+| Allow future calls | Authorizes this action version without sending a request. Each run still follows the role’s key-use permission. |
+| Allow once | Grants one use. If the original `run` is still waiting, it resumes once. |
+| Reject | The ticket becomes `rejected` and the agent receives a rejection error. |
+| Later, close or timeout | The ticket remains `pending` until decided or expired. The dialog waits at most two minutes. |
+
+**Ask for approval** opens a separate secure vault password prompt after you click approve. **Passwordless approval** needs only your click. **The standalone `approve ID` command never runs the action.** If the original `run` already returned, the agent resumes an approved single use with the same role, inputs and `--ticket ID`.
+
+### How do I approve on headless Linux?
+
+Linux dialogs require X11 or Wayland and `/usr/bin/zenity`. On a headless server, over SSH or without Zenity, **no window appears**. The agent’s `approve ID` immediately returns `pending` and the original ticket ID. It never asks the agent for a password or grants access automatically. The agent should give you the ticket ID.
+
+In a private interactive terminal with access to the same vault, replace `ID` with the ticket ID and run the following command. Authenticate when prompted and review the request before confirming.
+
+```sh
+keyper approvals approve ID
+```
+
+If you need the ID, run `keyper approvals list`. To decline, use `keyper approvals reject ID`. Tickets expire **15 minutes** after submission. The original `action request` or `run` can use `--wait --timeout 300` to wait five minutes. A timeout leaves the ticket open. Python, local commands and plaintext injection always require human terminal confirmation. [See review and resume instructions](docs/access.md#ask-and-wait).
 
 ## OS users, agent roles and per-use approvals
 

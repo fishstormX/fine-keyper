@@ -148,9 +148,32 @@ keyper policy add github-user --credential github --host api.github.com --method
 keyper --role codex action request providers/github.yaml --json
 ```
 
-**Agent 可以发起审批。** 对自己提交的待审 HTTPS 票据，Agent 可以保留原角色，运行 `keyper --role codex approve ID --json` 唤起所有者桌面的确认框。该命令不会自行批准或执行动作。由用户点击决定，`ask` 还需输入保险箱密码。无桌面或关闭窗口时保持待审。用户选择「稍后」后不要反复弹窗。Python、本地命令和明文注入仍需用户在私人终端审核。`approvals approve` 和 `action approve` 留给人工审阅者。
+### Agent 发起审批后，你会看到什么？
 
-确认 `status` 为 `approved` 后，按用户意图运行 `keyper --role codex run github.example --json`。
+需要人工审核的内置 HTTPS 请求通常在提交或运行时就会弹窗。若已有待审票据，Agent 也可以用原角色执行 `keyper --role codex approve ID --json`，请你审阅同一张票据。无需启动监听程序。
+
+**有图形桌面时**，Agent 的命令会等待你的决定。确认框出现在运行 Keyper 的电脑上。通过本地服务调用时，窗口出现在服务所在的桌面。你可以核对请求角色、动作、凭据名、描述、请求方法和目标地址，展开「查看详情」检查参数、指纹和源码。
+
+| 你的选择 | 接下来会发生什么 |
+| --- | --- |
+| 批准后续调用 | 授权当前版本的动作。此时不会发送请求，实际运行仍按「使用密钥」权限处理。 |
+| 仅批准本次 | 允许这次用钥。原来的 `run` 若还在等待，会自动继续一次。 |
+| 拒绝 | 票据标记为 `rejected`，Agent 收到拒绝错误。 |
+| 稍后、关闭或超时 | 票据保留为 `pending`，可在到期前处理。弹窗最多等待 2 分钟。 |
+
+「需要审批」在你点击批准后另开安全窗口验证保险箱密码。「免密审批」只需点击确认。**单独的 `approve ID` 不执行动作。** 如果原来的 `run` 已返回，Agent 需要用原角色、原参数和 `--ticket ID` 继续已批准的单次用钥请求。
+
+### Linux 没有图形桌面时怎么审批？
+
+Linux 桌面弹窗需要 X11 或 Wayland 和 `/usr/bin/zenity`。在无桌面的服务器上、通过 SSH 调用或缺少 Zenity 时，**你不会收到弹窗**。`approve ID` 立即返回 `pending` 和原票号，不会向 Agent 索要密码，也不会自动放行。Agent 应把票号告诉你。
+
+拿到票号后，在能访问同一保险箱的私人交互终端中运行下面的命令，将 `ID` 换成实际票号。按提示验证身份，核对请求内容后再确认。
+
+```sh
+keyper approvals approve ID
+```
+
+不知道票号时可用 `keyper approvals list` 查询。如需拒绝，改用 `keyper approvals reject ID`。票据自提交起 **15 分钟**有效。原始 `action request` 或 `run` 可加 `--wait --timeout 300` 等待 5 分钟，等待超时不会取消票据。Python、本地命令及明文注入始终需要人工在终端确认。[查看审批和恢复步骤](docs/access.zh-CN.md#申请等待与恢复)
 
 ## 系统用户、模型角色与逐次审批
 
