@@ -17,7 +17,13 @@ Run `keyper skill install --all` or `keyper skill install --agent claude`. Re-ru
 
 ## Using an assigned role
 
-If the user says “Use Fine Keyper as codex”, include `--role codex` in every invocation. Keep the same trusted `--socket PATH` if assigned. Check `keyper --role codex permissions --json` or `keyper --role codex permissions key.use --json` first. The owner configures public roles in **Settings → Access & approvals** or via the CLI. Use the default only when no role was specified. Unknown roles are denied. An expired ticket cannot be resumed. Leave permission changes to the owner. Never guess, remove or switch roles to gain access. A denied operation must stop. Both `ask` and `ask_no_password` require a fresh human decision. The owner enters the vault password for `ask` only. Approval covers one operation. Adding an action approves its definition. Each run follows `key.use` independently. With `allow`, execution still requires a valid action.
+**Confirm your role first.** State the role the user assigned for this task. If assignments conflict, clarify them with the user. With no assignment, state that you will use the default role and check `keyper permissions --json`. Never infer a role from your client name.
+
+For example, if the user assigns `codex`, start with `keyper --role codex permissions --json`. Keep `--role codex` and any assigned trusted `--socket PATH` on all vault commands, including retries. If the role is missing or the operation is denied, stop and tell the user. Never change or drop the role to gain access.
+
+**You may open the local dashboard** with `keyper ui start` or `keyper ui` without role flags. Hand control to the user. They sign in and manage roles in **Settings → Access & approvals** or via the CLI. Never use the browser session or change access settings yourself. Recheck permissions after the user finishes.
+
+Both `ask` and `ask_no_password` require a fresh human decision. The owner enters the vault password for `ask` only. Approval covers one operation. Adding an action approves its definition. Each run follows `key.use` independently. With `allow`, execution still requires a valid action.
 
 Never output a key through a CLI command or Python. Do not print, log, return, encode or include secret values in exceptions, stdout, stderr or chat. If a result appears to contain a secret, stop and report the exposure without quoting it. Never retry to bypass the output guard. See [access controls](access.md).
 
@@ -37,7 +43,13 @@ Use `keyper --role codex run NAME --wait --timeout 300 --json`. A pending respon
 
 ## 中文
 
-用户说「以 codex 角色使用 Fine Keyper」时，每条命令保留 `--role codex` 和指定的可信 `--socket PATH`。先运行 `keyper --role codex permissions --json`，也可查单项 `keyper --role codex permissions key.use --json`。角色名可公开。未指定角色时使用缺省角色，未知角色直接拒绝。过期票据不能续跑。由所有者在「设置 → 权限与审批」或命令行分配，Agent 不得修改权限，不能自行猜测、移除或改用其他角色。遇到 `deny` 停止，`ask` 和 `ask_no_password` 都要逐次等待人工批准，只有前者要求所有者输入保险箱密码。每次批准只处理本次申请。批准新增动作只授权该版本，运行时单独检查 `key.use`。`allow` 仍要验证动作授权。
+**先确认本次使用的角色。** 开始操作前，向用户说明自己使用哪个角色。用户未分配角色时，说明将使用缺省角色，并执行 `keyper permissions --json`。如果指令有冲突，先向用户确认。不要根据客户端名称猜测角色。
+
+例如，用户指定 `codex` 时，先执行 `keyper --role codex permissions --json`。后续申请、查询、运行和重试均保留 `--role codex` 和用户指定的可信 `--socket PATH`。角色不存在或权限不足时，停止并告知用户缺少哪项权限，不能换角色或退回缺省角色重试。
+
+**Agent 可以打开本机管理页。** 运行 `keyper ui start` 或 `keyper ui` 时不带角色参数。打开后交给用户登录，由用户本人通过「设置 → 权限与审批」或命令行创建角色和管理权限。Agent 不得操作浏览器会话或自行授权。用户配置完成后，重新检查权限。
+
+`ask` 和 `ask_no_password` 都要逐次等待人工批准，只有前者要求所有者输入保险箱密码。每次批准只处理本次申请。批准新增动作只授权该版本，运行时单独检查 `key.use`。`allow` 仍要验证动作授权。
 
 禁止通过命令行或 Python 输出密钥，包括打印、日志、异常、返回值和编码后的内容。若结果疑似包含密钥，立即停止，只报告风险，禁止复述或尝试绕过拦截。[配置说明](access.zh-CN.md)
 

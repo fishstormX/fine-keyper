@@ -126,7 +126,11 @@ keyper skill status
 keyper action list --json
 ```
 
-Start a new agent session. Try *“Use Fine Keyper to check which GitHub account my approved github.example action uses.”* The Skill contains no credentials. See [discovery paths and troubleshooting](docs/agents.md).
+**Confirm the role before using a key.** We recommend that you [create and manage roles](docs/access.md) yourself in **Settings → Access & approvals** or through the CLI. An agent can open the local dashboard with `keyper ui start`. You sign in, create the role and assign permissions.
+
+Once you have created `codex`, try this in a new session. *“Use Fine Keyper as `codex`. Check your permissions first, then use my approved `github.example` action to look up the current GitHub account.”* The agent should state the role and run `keyper --role codex permissions --json`. With no assignment, it uses the default role. If the assigned role is missing or lacks permission, the agent should stop and tell you without switching roles or granting itself access.
+
+The Skill contains no credentials. See [discovery paths and troubleshooting](docs/agents.md).
 
 ## Agent requests
 
@@ -136,7 +140,7 @@ With no policies, every new request waits for review. This independent example a
 keyper policy add github-user --credential github --host api.github.com --method GET --path /user
 ```
 
-The agent submits a proposal
+This example uses the default role. An agent with an assigned role must include the same `--role` on both the request and the run.
 
 ```sh
 keyper action request providers/github.yaml --json
@@ -150,10 +154,15 @@ Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` a
 
 Tell Codex “Use Fine Keyper as `codex`.” In **Settings → Access & approvals**, configure the **Default role** and use **+** to add `codex`. For each operation choose **Deny**, **Ask for approval** (password each time), **Passwordless approval** (confirm each time) or **No extra approval**. A named role uses its own settings only. Omit `--role` to use the default. Unknown roles and unspecified operations are denied. Role names are public. Any program running under the local account can select any role.
 
-Review the changes before saving. Converting a legacy configuration removes other accounts and reviewers. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip the first command below if you used the dashboard.
+Review the changes before saving. Converting a legacy configuration removes other accounts and reviewers. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip this command if you configured roles in the dashboard.
 
 ```sh
 keyper access apply examples/access.yaml
+```
+
+Once you assign `codex`, the agent checks its permissions before running the approved action you requested.
+
+```sh
 keyper --role codex permissions key.use --json
 keyper --role codex run github.example --wait --timeout 300
 ```

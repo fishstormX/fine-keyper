@@ -4,6 +4,8 @@
 
 ## Give an agent a role
 
+We recommend creating roles and managing permissions yourself in the dashboard or CLI. Your agent can launch the local dashboard with `keyper ui` or `keyper ui start`, then leave sign-in and setup to you. Before acting, the agent should name its role and check its permissions. If that role is missing or lacks permission, the agent should stop and leave configuration changes to you.
+
 A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task.” The CLI checks **only** that role. With no `--role` it checks **Default role**. Unknown names and missing grants are denied. Any process using the same local account can select any role. Use separate OS accounts and vaults to isolate mutually untrusted clients.
 
 ## Configure permissions in the dashboard

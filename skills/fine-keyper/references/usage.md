@@ -1,6 +1,8 @@
 # Using Keyper safely
 
 - Missing CLI: direct the user to the project's Quick Start. A skill alone cannot access the vault.
+- Before using the vault, state the assigned role and check its permissions. Use the default role only when no role was assigned. Keep the same role and trusted socket on all vault commands below.
+- Unknown role or denied operation: stop and report the role and operation. You may launch `keyper ui start` for the user. Leave sign-in and role management to the user in the dashboard or CLI. Recheck permissions once the user has finished.
 - No suitable action yet: submit a reference-only proposal once with `keyper action request FILE.yaml --json`. Separate Python files use `--script FILE.py` and always need owner review. Do not include literal credentials, commands or plaintext grants in agent-generated proposals.
 - Locked: access-controlled vaults need the owner to unlock locally. Only unscoped vaults accept anonymous encrypted proposals. Runs must wait for the owner to unlock locally. Never request or supply the password.
 - Missing credential: ask the owner to configure the Managed credential locally. Stop if the intended binding is unclear.

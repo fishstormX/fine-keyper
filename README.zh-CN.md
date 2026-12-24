@@ -126,7 +126,11 @@ keyper skill status
 keyper action list --json
 ```
 
-新开一个 Agent 会话，尝试说「用 Fine Keyper 已批准的 github.example 查一下当前 GitHub 账号」。Skill 自身不包含凭据。详见 [Agent 使用指南](docs/agents.md)。
+**先确认角色，再使用密钥。** 建议由你本人在「设置 → 权限与审批」或通过命令行[创建和管理角色](docs/access.zh-CN.md)。Agent 可以运行 `keyper ui start` 打开本机管理页，登录、创建角色和分配权限由你操作。
+
+例如，创建 `codex` 后，新开会话告诉 Agent「这次以 `codex` 角色使用 Fine Keyper，先确认权限，再用已批准的 `github.example` 查询当前 GitHub 账号」。Agent 应先说明自己使用的角色，再运行 `keyper --role codex permissions --json`。未分配角色时使用缺省角色。如果指定的角色不存在或权限不足，Agent 应停止并告知你，不能自行换角色或提权。
+
+Skill 自身不包含凭据。详见 [Agent 使用指南](docs/agents.md)。
 
 ## 让 Agent 自助申请
 
@@ -136,7 +140,7 @@ keyper action list --json
 keyper policy add github-user --credential github --host api.github.com --method GET --path /user
 ```
 
-Agent 提交申请
+以下示例使用缺省角色。已分配具名角色时，Agent 应在申请和运行时都带上同一个 `--role`。
 
 ```sh
 keyper action request providers/github.yaml --json
@@ -150,10 +154,15 @@ Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运�
 
 你可以告诉 Codex「用 Fine Keyper 的 `codex` 角色执行」。打开 **设置 → 权限与审批**，配置「缺省角色」，再点 **+** 新增 `codex`，逐项选择「不允许」「需要审批」（逐次验密）「免密审批」（逐次确认）「无需审批」。指定角色时只查该角色，不传 `--role` 才查缺省角色。未知角色和未配置的操作一律拒绝。角色名是公开的，同一本机账号下的程序都能选择任一角色。
 
-核对变更后保存。转换旧配置会移除其他系统账号和审批人。保存或重置权限会清除未完成的票据并撤销策略自动批准。也可在私人终端应用[配置文件](examples/access.yaml)。已用面板配置时，跳过以下第一条命令。
+核对变更后保存。转换旧配置会移除其他系统账号和审批人。保存或重置权限会清除未完成的票据并撤销策略自动批准。也可在私人终端应用[配置文件](examples/access.yaml)。如果已在管理页完成配置，无需再运行下面的命令。
 
 ```sh
 keyper access apply examples/access.yaml
+```
+
+用户分配 `codex` 角色后，Agent 先检查权限，再按用户要求运行已批准的动作。
+
+```sh
 keyper --role codex permissions key.use --json
 keyper --role codex run github.example --wait --timeout 300
 ```
