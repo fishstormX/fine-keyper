@@ -99,3 +99,11 @@ func TestActionDescriptions(t *testing.T) {
 		t.Fatal("old actions must work without an explicit description")
 	}
 }
+
+func TestProviderCopies(t *testing.T) {
+	catalog := providers.Templates()
+	delete(catalog, "github")
+	if providers.Templates()["github"] == "" {
+		t.Fatal("caller modified built-in templates")
+	}
+}

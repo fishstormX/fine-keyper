@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -69,35 +69,14 @@ func arg(a []string, i int) string {
 }
 
 func flag(a []string, k, def string) string {
-	for i, v := range a {
-		if v == "--"+k {
-			return arg(a, i+1)
-		}
+	if i := slices.Index(a, "--"+k); i >= 0 {
+		return arg(a, i+1)
 	}
 	return def
 }
 
-func has(a []string, x string) bool {
-	for _, v := range a {
-		if v == x {
-			return true
-		}
-	}
-	return false
-}
-
 func catalog(v *Vault) (Catalog, error) {
-	var c Catalog
-	x, err := v.local(Job{Op: "list"})
-	if err != nil {
-		return c, err
-	}
-	if t, ok := x.(Catalog); ok {
-		return t, nil
-	}
-	b, _ := json.Marshal(x)
-	err = json.Unmarshal(b, &c)
-	return c, err
+	return callAs[Catalog](v.local, Job{Op: "list"})
 }
 
 func cli(a []string) (any, error) {
@@ -112,19 +91,14 @@ func cli(a []string) (any, error) {
 	case "version", "--version":
 		return version, nil
 	case "skill":
-		return skills.Manage(name, flag(a[1:], "agent", ""), has(a[1:], "--all"))
+		return skills.Manage(name, flag(a, "agent", ""), slices.Contains(a, "--all"))
 	case "provider":
 		t := providers.Templates()
 		if name == "show" && t[arg(a, 2)] != "" {
 			return t[arg(a, 2)], nil
 		}
 		if name == "list" {
-			names := []string{}
-			for k := range t {
-				names = append(names, k)
-			}
-			sort.Strings(names)
-			return names, nil
+			return slices.Sorted(maps.Keys(t)), nil
 		}
 		return nil, action.ErrInvalid
 	}
@@ -138,7 +112,7 @@ func cli(a []string) (any, error) {
 		defer v.db.Close()
 		v.socket, v.role = o.socket, o.role
 	}
-	if !o.terminal && !native.RemoteSession() && !has(a, "--reviewer") {
+	if !o.terminal && !native.RemoteSession() && !slices.Contains(a, "--reviewer") {
 		v.dialog = native.Show
 	}
 	if remote && op == "approvals" {
@@ -165,7 +139,7 @@ func cli(a []string) (any, error) {
 		if v.id != "" {
 			return nil, errors.New("vault already exists")
 		}
-		v.promptOnly = has(a, "--prompt")
+		v.promptOnly = slices.Contains(a, "--prompt")
 		for _, opt := range a[1:] {
 			if opt != "--prompt" && opt != "--manual" {
 				return nil, identity.ErrInvalidName
@@ -175,7 +149,7 @@ func cli(a []string) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err = v.init(p, has(a, "--manual")); err != nil {
+		if err = v.init(p, slices.Contains(a, "--manual")); err != nil {
 			return nil, err
 		}
 		return map[string]any{"system_keyring": v.system, "next": "keyper ui"}, nil
@@ -191,7 +165,7 @@ func cli(a []string) (any, error) {
 	case "access":
 		return v.configure(a[1:])
 	case "credential", "role":
-		o.noOpen = has(a, "--no-open")
+		o.noOpen = slices.Contains(a, "--no-open")
 		a = slices.DeleteFunc(a, func(s string) bool { return s == "--no-open" })
 		if op == "credential" {
 			if name != "setup" || (len(a) != 3 && (len(a) != 5 || a[3] != "--fields")) {
@@ -293,16 +267,7 @@ func cli(a []string) (any, error) {
 			break
 		}
 		if op == "audit" && o.owner {
-			pw, err := v.input("Vault password", false)
-			if err != nil {
-				return nil, err
-			}
-			keys, err := v.auth(pw)
-			if err != nil {
-				return nil, err
-			}
-			defer clear(keys)
-			s, _, err := v.read(keys[:32])
+			s, err := v.ownerState()
 			return s.Audit, err
 		}
 		c, err := catalog(v)
@@ -340,17 +305,13 @@ func cli(a []string) (any, error) {
 	default:
 		return nil, errors.New("unknown command; see keyper --help")
 	}
-	p, err := v.input("Vault password", false)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := v.auth(p)
+	keys, err := v.ownerKeys()
 	if err != nil {
 		return nil, err
 	}
 	defer clear(keys)
 	if op == "add" || op == "update" {
-		c := Credential{Name: name, Mode: "managed", Group: "default", Fields: []string{"token"}}
+		c := managedCredential(name, []string{"token"})
 		if op == "update" {
 			s, _, err := v.read(keys[:32])
 			if err != nil {
@@ -362,23 +323,9 @@ func cli(a []string) (any, error) {
 			}
 			c = e.Credential
 		}
-		c.Group = flag(a, "group", c.Group)
 		c.Mode = flag(a, "mode", c.Mode)
-		c.Description = flag(a, "description", c.Description)
-		if tags := flag(a, "tags", ""); tags != "" {
-			c.Tags = strings.Split(tags, ",")
-		}
-		j.Item = c
-		j.Values = map[string]string{}
-		for _, k := range strings.Split(flag(a, "fields", strings.Join(c.Fields, ",")), ",") {
-			if !identity.ValidField(k) {
-				return nil, identity.ErrInvalidName
-			}
-			val, err := v.input(k, false)
-			if err != nil {
-				return nil, err
-			}
-			j.Values[k] = val
+		if err := v.fillCredential(&j, c, a); err != nil {
+			return nil, err
 		}
 	}
 	return v.admin(j, keys)

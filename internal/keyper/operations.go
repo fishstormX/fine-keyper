@@ -41,35 +41,16 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			}
 			result, err = s.decide(j, a.ID, owner, key)
 			return err
-		case "credential.setup":
-			mode := rights.Permissions["key.add"]
-			if (mode != allow && !needsReview(mode)) || j.Values != nil || j.Ticket != "" {
-				return identity.ErrForbidden
-			}
-			proposal, e := credentialSetup(j.Name, j.Item.Fields)
+		case "credential.setup", "role.request":
+			info, e := s.queueSetup(a, rights.Permissions, j)
 			if e != nil {
 				return e
 			}
-			info, e := s.queue(a, "key.add", proposal)
-			if e != nil {
-				return e
-			}
-			result = v.credentialDecision(info)
-			return nil
-		case "role.request":
-			if rights.Permissions[roleAdd] != ask || j.Name != "" || j.RoleGrants != nil || j.Access != nil || j.Ticket != "" {
-				return identity.ErrForbidden
-			}
-			info, e := s.queue(a, roleAdd, Job{})
-			if e != nil {
-				return e
-			}
-			result = v.roleDecision(info)
+			result = setupPages[j.Op].decision(info, v.reviewBase)
 			return nil
 		case "action.request":
 			result, err = s.proposal(a, rights, j.Source)
 			return err
-
 		}
 		op := j.Op
 		if op == "run" {
@@ -83,11 +64,7 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return fmt.Errorf("%w: %s", identity.ErrForbidden, op)
 		}
 		if op == "key.add" || op == "key.update" {
-			if op == "key.update" {
-				j.Item.Disabled = s.Items[j.Name].Disabled
-			} else {
-				j.Item.Disabled = false
-			}
+			j.Item.Disabled = op == "key.update" && s.Items[j.Name].Disabled
 			if j.Item.Mode != "managed" || j.Item.Name != j.Name || len(j.Values) == 0 {
 				return identity.ErrForbidden
 			}
@@ -96,6 +73,14 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 					return action.ErrInput
 				}
 			}
+		}
+		if j.Ticket == "" && needsReview(mode) {
+			info, err := s.queue(a, op, Job{Name: j.Name, Item: j.Item, Values: j.Values})
+			if err != nil {
+				return err
+			}
+			result = Decision{Status: info.Status, Name: info.Name, Ticket: info.ID, Digest: info.Snapshot}
+			return nil
 		}
 		fp, err := s.snapshot(op, j.Name, j)
 		if err != nil {
@@ -108,13 +93,6 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			if err = s.consume(a, j, fp); err != nil {
 				return err
 			}
-		} else if needsReview(mode) {
-			info, err := s.queue(a, op, Job{Name: j.Name, Item: j.Item, Values: j.Values})
-			if err != nil {
-				return err
-			}
-			result = Decision{Status: "pending", Name: j.Name, Ticket: info.ID, Digest: fp}
-			return nil
 		}
 		if op == "key.use" {
 			execution = s

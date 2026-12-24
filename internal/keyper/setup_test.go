@@ -172,3 +172,28 @@ func TestSetupLaunchesLocalTicketOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestSharedCredentialPrompt(t *testing.T) {
+	c := managedCredential("demo", []string{"token"})
+	c.Group = "work"
+	c.Tags = []string{"old"}
+	for _, op := range []string{"update", "key.update"} {
+		var prompts int
+		v := Vault{dialog: func(context.Context, native.Request) (native.Response, error) {
+			prompts++
+			return native.Response{Choice: "input", Values: []string{fixture}}, nil
+		}}
+		j := Job{Op: op, Name: c.Name}
+		must(t, v.fillCredential(&j, c, []string{"--fields", "token,account", "--tags", "one,two"}))
+		if prompts != 2 || len(j.Values) != 2 || j.Values["token"] != fixture || j.Values["account"] != fixture || j.Item.Group != "work" || strings.Join(j.Item.Tags, ",") != "one,two" {
+			t.Fatal("field prompts or metadata changed", op)
+		}
+		v.dialog = func(context.Context, native.Request) (native.Response, error) {
+			return native.Response{}, native.ErrCancelled
+		}
+		j = Job{Op: op, Name: c.Name}
+		if err := v.fillCredential(&j, c, nil); !errors.Is(err, native.ErrCancelled) || j.Values != nil {
+			t.Fatal("cancelled input retained", op)
+		}
+	}
+}

@@ -189,6 +189,9 @@ func Fingerprint(a Action, source string) (string, error) {
 
 func (a Action) Plaintext() bool { return a.Type == "command" || len(a.Inject) > 0 }
 
+// BuiltinHTTP excludes scripts and commands, even those wrapping an HTTPS request.
+func (a Action) BuiltinHTTP() bool { return a.Type == "http" && !a.Plaintext() }
+
 // Exercise the actual renderer with placeholders. No secret is decrypted,
 // no script is started and no request leaves the process during validation.
 func (a Action) ValidateFields(fields []string) error {

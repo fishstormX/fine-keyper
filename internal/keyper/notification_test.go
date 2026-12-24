@@ -169,9 +169,7 @@ func TestPromptRunConsumesOnce(t *testing.T) {
 		io.WriteString(w, `{"ok":true}`)
 	}))
 	defer srv.Close()
-	old := action.HTTPClient.Transport
-	action.HTTPClient.Transport = srv.Client().Transport
-	defer func() { action.HTTPClient.Transport = old }()
+	useTestServer(t, srv)
 	v.dialog = func(ctx context.Context, q native.Request) (native.Response, error) {
 		if q.ApprovalPassword {
 			passwords.Add(1)

@@ -17,6 +17,26 @@ type Ticket struct {
 	Payload Job // stored only in the encrypted state, never returned to callers
 }
 
+const (
+	ticketBytes    = 12
+	ticketLifetime = 15 * time.Minute
+	queueLimit     = 256
+)
+
+func validTicketID(id string) bool {
+	if len(id) != ticketBytes*2 {
+		return false
+	}
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+
+func newRequest(a Actor, op, name string) RequestInfo {
+	return RequestInfo{ID: hex.EncodeToString(random(ticketBytes)), Actor: a, Op: op, Name: name, Status: "pending", Expires: time.Now().Add(ticketLifetime).Unix()}
+}
+
+func (i RequestInfo) pendingAt(now int64) bool { return i.Status == "pending" && i.Expires > now }
+
 type RequestInfo struct {
 	OwnerInput  bool   `json:"ownerInput,omitempty"`
 	Setup       bool   `json:"setup,omitempty"`
@@ -74,7 +94,7 @@ func (s *State) snapshot(op, name string, j Job) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if op == "key.use" && !s.approved(name, b) {
+		if op == "key.use" && !s.matchesApproval(name, b, a) {
 			return "", errors.New("action not approved or changed")
 		}
 		value = []any{b, s.Items[a.Credential].Updated, j.Values}
@@ -119,7 +139,7 @@ func (s *State) expire(now int64) {
 }
 
 func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
-	info := RequestInfo{ID: hex.EncodeToString(random(12)), Actor: a, Op: op, Name: j.Name, Status: "pending", Expires: time.Now().Unix() + 900}
+	info := newRequest(a, op, j.Name)
 	info.OwnerInput = op == "key.add" && j.Op == "credential.setup"
 	return s.enqueueTicket(info, j)
 }
@@ -135,12 +155,14 @@ func (s *State) enqueueTicket(info RequestInfo, j Job) (RequestInfo, error) {
 		s.Tickets = map[string]Ticket{}
 	}
 	s.expire(now)
-	for _, t := range s.Tickets {
-		if op == "action.add" && t.Info.Op == op && t.Info.Name == j.Name && t.Info.Status == "pending" && t.Info.Snapshot == fp {
-			return t.Info, nil
+	if op == "action.add" {
+		for _, t := range s.Tickets {
+			if t.Info.Op == op && t.Info.Name == j.Name && t.Info.Status == "pending" && t.Info.Snapshot == fp {
+				return t.Info, nil
+			}
 		}
 	}
-	if len(s.Tickets) >= 256 {
+	if len(s.Tickets) >= queueLimit {
 		return RequestInfo{}, errors.New("approval queue full")
 	}
 	info.Snapshot = fp
@@ -168,7 +190,7 @@ var passwordRequired = errors.New("this approval requires the owner's vault pass
 func (s *State) inspect(t Ticket) (Inspection, error) {
 	info := t.Info
 	out := Inspection{RequestInfo: s.reviewInfo(info)}
-	if info.Expires <= time.Now().Unix() || info.Status != "pending" {
+	if !info.pendingAt(time.Now().Unix()) {
 		return out, stale
 	}
 	fp, err := s.snapshot(info.Op, info.Name, t.Payload)
@@ -234,7 +256,7 @@ func (s *State) finish(t Ticket, status, reviewer string) RequestInfo {
 func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, error) {
 	t, ok := s.Tickets[j.Ticket]
 	info := t.Info
-	if !ok || info.Status != "pending" || info.Expires <= time.Now().Unix() {
+	if !ok || !info.pendingAt(time.Now().Unix()) {
 		return info, stale
 	}
 	if !owner && who == info.Actor.ID {
@@ -344,7 +366,7 @@ func (s *State) finishRole(t Ticket, j Job, who string) (RequestInfo, error) {
 func (s *State) activeRequests(now int64) []RequestInfo {
 	items := []RequestInfo{}
 	for _, t := range s.Tickets {
-		if t.Info.Expires > now && t.Info.Status == "pending" {
+		if t.Info.pendingAt(now) {
 			items = append(items, s.reviewInfo(t.Info))
 		}
 	}

@@ -1,7 +1,6 @@
 package keyper
 
 import (
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -90,12 +89,13 @@ func (h *serviceHost) setupLink(j Job) (Decision, error) {
 			delete(h.setupLinks, id)
 		}
 	}
-	if len(h.setupLinks) >= 256 {
+	if len(h.setupLinks) >= queueLimit {
 		return Decision{}, errors.New("approval queue full")
 	}
-	id := hex.EncodeToString(random(12))
-	h.setupLinks[id] = RequestInfo{ID: id, Actor: localActor(""), Op: roleAdd, Setup: true, Status: "pending", Expires: now + 900}
-	return Decision{Ticket: id, Status: "pending", Next: "owner_role_setup", ReviewURL: "http://" + h.ep.Addr + "/#new-role=" + id}, nil
+	info := newRequest(localActor(""), roleAdd, "")
+	info.Setup = true
+	h.setupLinks[info.ID] = info
+	return setupPages["role.setup"].decision(info, "http://"+h.ep.Addr), nil
 }
 
 func (s *State) canSetupRole(a Actor) bool {
@@ -145,7 +145,7 @@ func (h *serviceHost) openSetup(id string, key []byte, auth string) (Inspection,
 	}
 	var view Inspection
 	err := h.v.change(key, func(s *State) error {
-		if info.Status != "pending" || time.Now().Unix() >= info.Expires {
+		if !info.pendingAt(time.Now().Unix()) {
 			return stale
 		}
 		if !s.canSetupRole(info.Actor) {

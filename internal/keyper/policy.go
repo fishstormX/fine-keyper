@@ -68,7 +68,7 @@ func (p Policy) check(s *State) error {
 // Only Keyper's built-in HTTP transport is eligible. Even a Python script
 // without inject can run arbitrary code under the owner's OS identity.
 func (p Policy) matches(a action.Action) bool {
-	if p.Disabled || a.Type != "http" || a.Plaintext() || a.Credential != p.Credential || a.Method != p.Method ||
+	if p.Disabled || !a.BuiltinHTTP() || a.Credential != p.Credential || a.Method != p.Method ||
 		a.Sign != nil || a.Basic != nil || a.Program != "" || a.Args != nil || a.Env != nil || a.Stdin != "" {
 		return false
 	}

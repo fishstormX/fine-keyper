@@ -1,7 +1,6 @@
 package keyper
 
 import (
-	"encoding/hex"
 	"slices"
 
 	"github.com/fishstormX/fine-keyper/i18n"
@@ -19,15 +18,45 @@ func credentialSetup(name string, fields []string) (Job, error) {
 			return Job{}, identity.ErrInvalidName
 		}
 	}
-	return Job{Op: "credential.setup", Name: name, Item: Credential{Name: name, Mode: "managed", Group: "default", Fields: slices.Clone(fields)}}, nil
+	return Job{Op: "credential.setup", Name: name, Item: managedCredential(name, slices.Clone(fields))}, nil
 }
 
-func (v *Vault) credentialDecision(info RequestInfo) Decision {
-	d := Decision{Status: info.Status, Name: info.Name, Ticket: info.ID, Digest: info.Snapshot, Next: "owner_credential_input"}
-	if v.reviewBase != "" {
-		d.ReviewURL = v.reviewBase + "/#new-credential=" + info.ID
+func (s *State) queueSetup(a Actor, permissions Grants, j Job) (RequestInfo, error) {
+	if j.Ticket != "" {
+		return RequestInfo{}, identity.ErrForbidden
+	}
+	switch j.Op {
+	case "credential.setup":
+		mode := permissions["key.add"]
+		if (mode == allow || needsReview(mode)) && j.Values == nil {
+			proposal, err := credentialSetup(j.Name, j.Item.Fields)
+			if err != nil {
+				return RequestInfo{}, err
+			}
+			return s.queue(a, "key.add", proposal)
+		}
+	case "role.request":
+		if permissions[roleAdd] == ask && j.Name == "" && j.RoleGrants == nil && j.Access == nil {
+			return s.queue(a, roleAdd, Job{})
+		}
+	}
+	return RequestInfo{}, identity.ErrForbidden
+}
+
+type setupPage struct{ fragment, next, fallback string }
+
+var setupPages = map[string]setupPage{
+	"role.setup":       {"new-role", "owner_role_setup", ""},
+	"role.request":     {"role-request", "owner_role_review", "Start keyper ui and open Pending approvals to review this role request."},
+	"credential.setup": {"new-credential", "owner_credential_input", "Enter the credential in the local dashboard under Pending approvals."},
+}
+
+func (p setupPage) decision(info RequestInfo, base string) Decision {
+	d := Decision{Status: info.Status, Name: info.Name, Ticket: info.ID, Digest: info.Snapshot, Next: p.next}
+	if base != "" {
+		d.ReviewURL = base + "/#" + p.fragment + "=" + info.ID
 	} else {
-		d.Message = i18n.T("Enter the credential in the local dashboard under Pending approvals.")
+		d.Message = i18n.T(p.fallback)
 	}
 	return d
 }
@@ -39,10 +68,13 @@ func (v *Vault) presentSetup(op string, result any, o clientOptions, launch func
 	if err != nil {
 		return Decision{}, err
 	}
-	if _, err := hex.DecodeString(d.Ticket); err != nil || len(d.Ticket) != 24 || d.Status != "pending" {
+	if !validTicketID(d.Ticket) || d.Status != "pending" {
 		return Decision{}, stale
 	}
-	fragment := map[string]string{"role.setup": "new-role", "role.request": "role-request", "credential.setup": "new-credential"}[op]
+	fragment := setupPages[op].fragment
+	if fragment == "" {
+		return Decision{}, stale
+	}
 	d.Opened = false
 	d.ReviewURL = ""
 	ep, running := v.running()
@@ -60,14 +92,4 @@ func (v *Vault) presentSetup(op string, result any, o clientOptions, launch func
 		}
 	}
 	return d, nil
-}
-
-func (v *Vault) roleDecision(info RequestInfo) Decision {
-	d := Decision{Ticket: info.ID, Status: info.Status, Digest: info.Snapshot, Next: "owner_role_review"}
-	if v.reviewBase != "" {
-		d.ReviewURL = v.reviewBase + "/#role-request=" + info.ID
-	} else {
-		d.Message = i18n.T("Start keyper ui and open Pending approvals to review this role request.")
-	}
-	return d
 }

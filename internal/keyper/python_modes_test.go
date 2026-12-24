@@ -39,9 +39,7 @@ func TestPythonChat(t *testing.T) {
 		io.WriteString(w, `{"choices":[{"message":{"content":"Hi!"}}]}`)
 	}))
 	defer server.Close()
-	old := action.HTTPClient.Transport
-	action.HTTPClient.Transport = server.Client().Transport
-	defer func() { action.HTTPClient.Transport = old }()
+	useTestServer(t, server)
 	job, err := importAction([]string{"../../examples/python/chat.yaml", "--script", "../../examples/python/chat.py"})
 	must(t, err)
 	a, err := action.Parse(job.Source)

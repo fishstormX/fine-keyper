@@ -3,6 +3,7 @@ package keyper
 import (
 	"errors"
 	"io"
+	"maps"
 	"os/user"
 	"slices"
 	"strings"
@@ -178,9 +179,7 @@ func (s *State) rights(a Actor) (Rights, error) {
 			return r, identity.ErrForbidden
 		}
 		r.User = "self"
-		for op, mode := range builtInGrants() {
-			r.Permissions[op] = mode
-		}
+		maps.Copy(r.Permissions, builtInGrants())
 		return r, nil
 	}
 	name, ok := s.Access.IDs[a.ID]

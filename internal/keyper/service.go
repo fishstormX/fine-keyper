@@ -344,7 +344,7 @@ func (h *serviceHost) decideBrowser(j Job, key []byte, verify bool) (any, error)
 		}
 		if j.Op == "approval.approve" && (t.Info.Op == "action.add" || t.Info.Op == "key.use") {
 			a, err := action.Parse(s.Actions[t.Info.Name].Source)
-			if err != nil || a.Type != "http" || a.Plaintext() {
+			if err != nil || !a.BuiltinHTTP() {
 				return terminalApproval
 			}
 		}

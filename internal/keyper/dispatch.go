@@ -110,14 +110,14 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 			return nil, err
 		}
 		t, ok := s.Tickets[j.Ticket]
-		if !ok || t.Info.Actor != a || t.Info.Status != "pending" || t.Info.Expires <= time.Now().Unix() {
+		if !ok || t.Info.Actor != a || !t.Info.pendingAt(time.Now().Unix()) {
 			return nil, stale
 		}
 		if t.Info.OwnerInput {
-			return v.credentialDecision(t.Info), nil
+			return setupPages["credential.setup"].decision(t.Info, v.reviewBase), nil
 		}
 		if t.Info.Op == roleAdd {
-			return v.roleDecision(t.Info), nil
+			return setupPages["role.request"].decision(t.Info, v.reviewBase), nil
 		}
 		d := Decision{Status: "pending", Ticket: t.Info.ID, Name: t.Info.Name, Digest: t.Info.Snapshot}
 		return v.promptSubmitted(Job{Op: "approval.prompt", NoPopup: j.NoPopup}, key, a, d)

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"golang.org/x/term"
 
@@ -71,4 +73,59 @@ func (v *Vault) input(prompt string, confirm bool) (string, error) {
 		return "", errors.New("passwords do not match")
 	}
 	return p, nil
+}
+
+// The caller owns both key halves and must clear them after use.
+func (v *Vault) ownerKeys() ([]byte, error) {
+	password, err := v.input("Vault password", false)
+	if err != nil {
+		return nil, err
+	}
+	return v.auth(password)
+}
+
+func (v *Vault) ownerManagedKey() ([]byte, error) {
+	keys, err := v.ownerKeys()
+	if err != nil {
+		return nil, err
+	}
+	clear(keys[32:])
+	return keys[:32:32], nil
+}
+
+// Owner and delegated commands share the same field prompts. Callers check
+// access and resolve the existing credential before collecting any values.
+func (v *Vault) fillCredential(j *Job, c Credential, args []string) error {
+	c.Group = flag(args, "group", c.Group)
+	c.Description = flag(args, "description", c.Description)
+	if tags := flag(args, "tags", ""); tags != "" {
+		c.Tags = strings.Split(tags, ",")
+	}
+	fields := c.Fields
+	if i := slices.Index(args, "--fields"); i >= 0 {
+		fields = strings.Split(arg(args, i+1), ",")
+	}
+	values := make(map[string]string, len(fields))
+	for _, field := range fields {
+		if !identity.ValidField(field) {
+			return identity.ErrInvalidName
+		}
+		value, err := v.input(field, false)
+		if err != nil {
+			return err
+		}
+		values[field] = value
+	}
+	j.Item, j.Values = c, values
+	return nil
+}
+
+func (v *Vault) ownerState() (State, error) {
+	key, err := v.ownerManagedKey()
+	if err != nil {
+		return State{}, err
+	}
+	defer clear(key)
+	s, _, err := v.read(key)
+	return s, err
 }

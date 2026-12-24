@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/fishstormX/fine-keyper/internal/action"
 	"github.com/fishstormX/fine-keyper/internal/identity"
 )
 
@@ -106,9 +105,7 @@ func TestRequestReviewAndOneUse(t *testing.T) {
 		io.WriteString(w, `{"ok":true}`)
 	}))
 	defer server.Close()
-	prev := action.HTTPClient.Transport
-	action.HTTPClient.Transport = server.Client().Transport
-	defer func() { action.HTTPClient.Transport = prev }()
+	useTestServer(t, server)
 	must(t, v.change(key, func(s *State) error {
 		return s.policy(Job{Op: "policy.add", Policy: Policy{Name: "user", Host: strings.TrimPrefix(server.URL, "https://"), Method: "GET", Field: "token", Header: "authorization", Credential: "managed"}})
 	}))

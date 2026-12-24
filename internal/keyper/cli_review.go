@@ -2,7 +2,6 @@ package keyper
 
 import (
 	"bufio"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,14 +21,10 @@ import (
 // Build display instructions locally, never from an RPC-supplied command,
 // action name, socket path or user-provided executable path.
 func (v *Vault) requestOwnerReview(id string) (Decision, error) {
-	if _, err := hex.DecodeString(id); len(id) != 24 || err != nil {
+	if !validTicketID(id) {
 		return Decision{}, stale
 	}
-	x, err := v.local(Job{Op: "approval.prompt", Ticket: id})
-	if err != nil {
-		return Decision{}, err
-	}
-	d, err := decodeAs[Decision](x)
+	d, err := callAs[Decision](v.local, Job{Op: "approval.prompt", Ticket: id})
 	if err != nil {
 		return Decision{}, err
 	}
@@ -55,19 +50,6 @@ func (v *Vault) requestOwnerReview(id string) (Decision, error) {
 		d.Message += " " + i18n.T("This grants the Python script access to plaintext. Review the script first.")
 	}
 	return d, nil
-}
-
-func (v *Vault) approvalKeys() ([]byte, error) {
-	pw, err := v.input("Vault password", false)
-	if err != nil {
-		return nil, err
-	}
-	keys, err := v.auth(pw)
-	if err != nil {
-		return nil, err
-	}
-	clear(keys[32:])
-	return keys[:32], nil
 }
 
 // A keyring unlock cannot prove human presence. Never turn it
@@ -122,13 +104,13 @@ func (v *Vault) approvals(args []string) (any, error) {
 		return nil, identity.ErrForbidden
 	}
 	call := v.local
-	if !v.remote && !has(args, "--reviewer") {
+	if !v.remote && !slices.Contains(args, "--reviewer") {
 		if op == "approve" && v.dialog != nil {
 			if result, err := v.confirmOnDesktop(id); result != nil || err != nil {
 				return result, err
 			}
 		}
-		key, err := v.approvalKeys()
+		key, err := v.ownerManagedKey()
 		if err != nil {
 			return nil, err
 		}
@@ -142,7 +124,7 @@ func (v *Vault) approvals(args []string) (any, error) {
 						return nil, err
 					}
 					if s.reviewInfo(s.Tickets[j.Ticket].Info).Mode == ask {
-						proof, e := v.approvalKeys()
+						proof, e := v.ownerManagedKey()
 						if e != nil {
 							return nil, e
 						}
@@ -160,8 +142,8 @@ func (v *Vault) approvals(args []string) (any, error) {
 	case "show":
 		return call(Job{Op: "approval.show", Ticket: id})
 	case "watch":
-		if has(args, "--popup") {
-			if v.remote || has(args, "--reviewer") {
+		if slices.Contains(args, "--popup") {
+			if v.remote || slices.Contains(args, "--reviewer") {
 				return nil, errors.New("delegated reviewers must use terminal review")
 			}
 			return v.recoverPrompts(call)
@@ -170,18 +152,12 @@ func (v *Vault) approvals(args []string) (any, error) {
 	case "reject":
 		return call(Job{Op: "approval.reject", Ticket: id})
 	default:
-		return reviewTicket(call, id, has(args, "--allow-plaintext"))
+		return reviewTicket(call, id, slices.Contains(args, "--allow-plaintext"))
 	}
 }
 
-type reviewCall func(Job) (any, error)
-
 func reviewTicket(call reviewCall, id string, allowPlaintext bool) (any, error) {
-	data, err := call(Job{Op: "approval.show", Ticket: id})
-	if err != nil {
-		return nil, err
-	}
-	view, err := decodeAs[Inspection](data)
+	view, err := callAs[Inspection](call, Job{Op: "approval.show", Ticket: id})
 	if err != nil {
 		return nil, err
 	}
@@ -233,11 +209,7 @@ func (v *Vault) watchApprovals(call reviewCall) (any, error) {
 	defer close()
 	seen := map[string]bool{}
 	for {
-		data, err := call(Job{Op: "approval.list"})
-		if err != nil {
-			return nil, err
-		}
-		list, err := decodeAs[[]RequestInfo](data)
+		list, err := callAs[[]RequestInfo](call, Job{Op: "approval.list"})
 		if err != nil {
 			return nil, err
 		}

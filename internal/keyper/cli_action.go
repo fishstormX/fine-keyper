@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -20,19 +21,15 @@ import (
 
 func manageAction(v *Vault, a []string) (any, error) {
 	op, n := arg(a, 0), arg(a, 1)
-	p, err := v.input("Vault password", false)
+	key, err := v.ownerManagedKey()
 	if err != nil {
 		return nil, err
 	}
-	keys, err := v.auth(p)
-	if err != nil {
+	defer clear(key)
+	if err := v.drain(key); err != nil {
 		return nil, err
 	}
-	defer clear(keys)
-	if err := v.drain(keys[:32]); err != nil {
-		return nil, err
-	}
-	s, _, err := v.read(keys[:32])
+	s, _, err := v.read(key)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +117,7 @@ func manageAction(v *Vault, a []string) (any, error) {
 		}
 		j.Op = "action.approve"
 		j.passwordVerified = true
-		j.AllowPlaintext = has(a[2:], "--allow-plaintext")
+		j.AllowPlaintext = slices.Contains(a[2:], "--allow-plaintext")
 		if err = confirmReview(&j, r, os.Stdin, os.Stderr); err != nil {
 			return nil, err
 		}
@@ -128,7 +125,7 @@ func manageAction(v *Vault, a []string) (any, error) {
 	default:
 		return nil, action.ErrInvalid
 	}
-	return v.admin(j, keys)
+	return v.admin(j, key)
 }
 
 func importOptions(args []string, request bool) (Job, bool, error) {

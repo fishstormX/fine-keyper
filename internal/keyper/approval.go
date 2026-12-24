@@ -1,8 +1,6 @@
 package keyper
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -59,7 +57,13 @@ func (s *State) approved(name string, b Binding) bool {
 		return false
 	}
 	a, err := action.Parse(b.Source)
-	if err != nil || a.Name != name || s.validate(a) != nil {
+	return err == nil && s.matchesApproval(name, b, a)
+}
+
+// Verify the current binding and policy against the exact parsed snapshot.
+// Never cache this result across a review or a vault transaction.
+func (s *State) matchesApproval(name string, b Binding, a action.Action) bool {
+	if b.Approved == "" || a.Name != name || s.validate(a) != nil {
 		return false
 	}
 	if b.Rule != "" {
@@ -112,8 +116,7 @@ type Decision struct {
 }
 
 func pending(a action.Action, source string) Decision {
-	hash := sha256.Sum256([]byte(source))
-	return Decision{Name: a.Name, Status: "pending", Digest: hex.EncodeToString(hash[:])}
+	return Decision{Name: a.Name, Status: "pending", Digest: sourceDigest(source)}
 }
 
 func (s *State) request(a action.Action, source string, match bool) (Decision, error) {
@@ -122,14 +125,14 @@ func (s *State) request(a action.Action, source string, match bool) (Decision, e
 		if old.Source != source {
 			return d, fmt.Errorf("action %s already exists; choose another name", a.Name)
 		}
-		if s.approved(a.Name, old) {
+		if s.matchesApproval(a.Name, old, a) {
 			d.Status, d.Rule, d.Digest = "approved", old.Rule, old.digest()
 		}
 		return d, nil
 	}
 	b := Binding{Source: source, Requested: true}
 	event := "action.request.pending"
-	if match && a.Type == "http" && s.validate(a) == nil {
+	if match && a.BuiltinHTTP() && s.validate(a) == nil {
 		for _, p := range s.Policies {
 			if p.matches(a) && (d.Rule == "" || p.Name < d.Rule) {
 				d.Rule = p.Name

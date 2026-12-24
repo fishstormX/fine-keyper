@@ -76,9 +76,14 @@ func skillState(path string) string {
 }
 
 func Status() map[string]string {
-	out := map[string]string{}
+	out := make(map[string]string, len(roots))
+	byPath := map[string]string{}
 	for agent := range roots {
-		out[agent] = skillState(skillDir(agent))
+		path := skillDir(agent)
+		if _, ok := byPath[path]; !ok {
+			byPath[path] = skillState(path)
+		}
+		out[agent] = byPath[path]
 	}
 	return out
 }
@@ -93,7 +98,7 @@ func installSkill(path string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	sub, _ := fs.Sub(skillFiles, "fine-keyper")
+	sub, _ := fs.Sub(skillFiles, service)
 	if err = os.CopyFS(tmp, sub); err != nil {
 		return err
 	}
@@ -104,10 +109,11 @@ func installSkill(path string) error {
 	if err = os.WriteFile(filepath.Join(tmp, ".keyper"), []byte(service+":"+sum), 0600); err != nil {
 		return err
 	}
-	if skillState(path) == "absent" {
+	state := skillState(path)
+	if state == "absent" {
 		return os.Rename(tmp, path)
 	}
-	if skillState(path) != "installed" {
+	if state != "installed" {
 		return errors.New("existing skill preserved")
 	}
 	old := tmp + "-old"

@@ -2,7 +2,6 @@ package keyper
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,7 +23,7 @@ func declined(id string) error { return fmt.Errorf("approval rejected (ticket %s
 // Serialize desktop prompts across direct CLI invocations, the service
 // and explicit recovery. No database transaction is held during user input.
 func (v *Vault) claimDialog(id string) func() {
-	if _, err := hex.DecodeString(id); err != nil || len(id) != 24 {
+	if !validTicketID(id) {
 		return nil
 	}
 	return lockPrompt(filepath.Join(v.dir, ".prompt-"+id))
@@ -76,7 +75,7 @@ func reviewDialog(view Inspection, m i18n.Messages) native.Request {
 		return native.Request{}
 	}
 	a, err := action.Parse(r.Source)
-	if err != nil || a.Type != "http" || a.Name != view.Name || a.Plaintext() {
+	if err != nil || a.Name != view.Name || !a.BuiltinHTTP() {
 		return native.Request{}
 	}
 	target, err := url.Parse(a.URL)
@@ -234,7 +233,7 @@ func (v *Vault) promptSubmitted(j Job, key []byte, actor Actor, d Decision) (any
 	if err != nil {
 		return d, nil
 	}
-	if j.NoPopup || v.dialog == nil || a.Type != "http" || a.Plaintext() {
+	if j.NoPopup || v.dialog == nil || !a.BuiltinHTTP() {
 		return ownerStep(j, d, len(a.Inject) > 0), nil
 	}
 	view, err := s.inspect(t)
@@ -275,11 +274,7 @@ func (v *Vault) recoverPrompts(call reviewCall) (any, error) {
 	if v.dialog == nil {
 		return nil, errors.New("native dialogs disabled; use approvals list or watch")
 	}
-	data, err := call(Job{Op: "approval.list"})
-	if err != nil {
-		return nil, err
-	}
-	items, err := decodeAs[[]RequestInfo](data)
+	items, err := callAs[[]RequestInfo](call, Job{Op: "approval.list"})
 	if err != nil {
 		return nil, err
 	}
@@ -292,20 +287,19 @@ func (v *Vault) recoverPrompts(call reviewCall) (any, error) {
 		if release == nil {
 			continue
 		}
-		data, err := call(Job{Op: "approval.show", Ticket: item.ID})
-		if err == nil {
-			if view, e := decodeAs[Inspection](data); e == nil {
-				choice, e := v.promptTicket(view, 0, nil, call)
-				if e != nil {
-					release()
-					return nil, e
-				}
-				if choice != "" {
-					out[item.ID] = choice
-				}
-			}
+		view, err := callAs[Inspection](call, Job{Op: "approval.show", Ticket: item.ID})
+		if err != nil {
+			release()
+			continue
 		}
+		choice, err := v.promptTicket(view, 0, nil, call)
 		release()
+		if err != nil {
+			return nil, err
+		}
+		if choice != "" {
+			out[item.ID] = choice
+		}
 	}
 	return out, nil
 }

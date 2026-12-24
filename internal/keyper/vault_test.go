@@ -22,6 +22,13 @@ import (
 
 const pass = "keyper-demo-only-2026"
 
+func useTestServer(t *testing.T, server *httptest.Server) {
+	t.Helper()
+	previous := action.HTTPClient.Transport
+	action.HTTPClient.Transport = server.Client().Transport
+	t.Cleanup(func() { action.HTTPClient.Transport = previous })
+}
+
 func setup(t *testing.T) (*Vault, []byte) {
 	t.Helper()
 	keyring.MockInit()
@@ -128,9 +135,7 @@ func TestRequestBoundaries(t *testing.T) {
 		}
 	}))
 	defer ts.Close()
-	prev := action.HTTPClient.Transport
-	action.HTTPClient.Transport = ts.Client().Transport
-	defer func() { action.HTTPClient.Transport = prev }()
+	useTestServer(t, ts)
 	for _, route := range []string{"/echo", "/redirect", "/fail", "/ok"} {
 		a := action.Action{Type: "http", Method: "GET", URL: ts.URL + route, Headers: map[string]string{"Authorization": "Bearer {{secret.token}}"}}
 		_, err := a.Run(context.Background(), map[string]string{"token": fixture}, nil)

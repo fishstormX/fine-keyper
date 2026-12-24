@@ -40,6 +40,10 @@ func templateDigest(source string) string {
 	if source == "" {
 		return ""
 	}
+	return sourceDigest(source)
+}
+
+func sourceDigest(source string) string {
 	return fmt.Sprintf("%x", sha256.Sum256([]byte(source)))
 }
 

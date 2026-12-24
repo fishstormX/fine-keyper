@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fishstormX/fine-keyper/internal/action"
 	"github.com/fishstormX/fine-keyper/providers"
 )
 
@@ -109,9 +108,7 @@ func TestPolicyRequests(t *testing.T) {
 		io.WriteString(w, `{"ok":true}`)
 	}))
 	defer ts.Close()
-	prev := action.HTTPClient.Transport
-	action.HTTPClient.Transport = ts.Client().Transport
-	defer func() { action.HTTPClient.Transport = prev }()
+	useTestServer(t, ts)
 	u, _ := url.Parse(ts.URL)
 	p := Policy{Name: "profile", Host: u.Host, Method: "GET", Path: "/user", Credential: "managed", Field: "token", Header: "authorization"}
 	h := serviceHost{v: v, ep: endpoint{Token: "runner"}}

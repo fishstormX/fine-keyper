@@ -88,9 +88,7 @@ func TestPythonExamples(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	prev := action.HTTPClient.Transport
-	action.HTTPClient.Transport = server.Client().Transport
-	defer func() { action.HTTPClient.Transport = prev }()
+	useTestServer(t, server)
 
 	for _, tc := range []struct {
 		file, host, want string

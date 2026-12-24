@@ -96,12 +96,21 @@ func decodeAs[T any](v any) (T, error) {
 	return result, err
 }
 
-func (v *Vault) permissions() (Rights, error) {
-	x, err := v.local(Job{Op: "permissions"})
+type reviewCall func(Job) (any, error)
+
+// In-process calls return typed results. The local service and peer socket
+// return decoded JSON. Keep conversion and error handling in one place.
+func callAs[T any](call reviewCall, j Job) (T, error) {
+	x, err := call(j)
 	if err != nil {
-		return Rights{}, err
+		var zero T
+		return zero, err
 	}
-	return decodeAs[Rights](x)
+	return decodeAs[T](x)
+}
+
+func (v *Vault) permissions() (Rights, error) {
+	return callAs[Rights](v.local, Job{Op: "permissions"})
 }
 
 func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
@@ -111,7 +120,7 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 		j.PromptSeconds = int(o.wait / time.Second)
 	}
 	result, err := v.local(j)
-	if err == nil && !v.remote && (j.Op == "role.setup" || j.Op == "role.request" || j.Op == "credential.setup") {
+	if err == nil && !v.remote && setupPages[j.Op].fragment != "" {
 		result, err = v.presentSetup(j.Op, result, o, native.OpenPage)
 	}
 	if err != nil || o.wait == 0 || j.Ticket != "" {
@@ -148,11 +157,7 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 // Waiting on an existing ID never submits a request or spends a grant.
 func (v *Vault) waitForStatus(id string, end time.Time) (RequestInfo, error) {
 	for {
-		data, err := v.local(Job{Op: "approval.status", Ticket: id})
-		if err != nil {
-			return RequestInfo{}, err
-		}
-		status, err := decodeAs[RequestInfo](data)
+		status, err := callAs[RequestInfo](v.local, Job{Op: "approval.status", Ticket: id})
 		if err != nil || status.Status != "pending" || !time.Now().Before(end) {
 			return status, err
 		}
@@ -189,7 +194,7 @@ func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
 	}
 	j := Job{Op: op, Name: name}
 	if op == "key.add" || op == "key.update" {
-		c := Credential{Name: name, Mode: "managed", Group: "default", Fields: []string{"token"}}
+		c := managedCredential(name, []string{"token"})
 		if op == "key.update" {
 			data, err := catalog(v)
 			if err != nil {
@@ -204,22 +209,8 @@ func (v *Vault) delegated(a []string, o clientOptions) (any, error, bool) {
 		if c.Mode != "managed" || flag(a, "mode", "managed") != "managed" {
 			return nil, errors.New("manual credentials require owner management"), true
 		}
-		c.Group = flag(a, "group", c.Group)
-		c.Description = flag(a, "description", c.Description)
-		if tags := flag(a, "tags", ""); tags != "" {
-			c.Tags = strings.Split(tags, ",")
-		}
-		j.Item = c
-		j.Values = map[string]string{}
-		for _, field := range strings.Split(flag(a, "fields", strings.Join(c.Fields, ",")), ",") {
-			if !identity.ValidField(field) {
-				return nil, identity.ErrInvalidName, true
-			}
-			value, err := v.input(field, false)
-			if err != nil {
-				return nil, err, true
-			}
-			j.Values[field] = value
+		if err := v.fillCredential(&j, c, a); err != nil {
+			return nil, err, true
 		}
 	}
 	result, err := v.dispatchCLI(j, o)
@@ -249,17 +240,13 @@ func (v *Vault) configure(args []string) (any, error) {
 	default:
 		return nil, errors.New("use access apply FILE.yaml, show or reset")
 	}
-	pw, err := v.input("Vault password", false)
+	key, err := v.ownerManagedKey()
 	if err != nil {
 		return nil, err
 	}
-	keys, err := v.auth(pw)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(keys)
+	defer clear(key)
 	if args[0] == "show" {
-		s, _, err := v.read(keys[:32])
+		s, _, err := v.read(key)
 		if err != nil {
 			return nil, err
 		}
@@ -274,7 +261,7 @@ func (v *Vault) configure(args []string) (any, error) {
 	if err != nil || answer != args[0] {
 		return nil, errors.New("cancelled")
 	}
-	return nil, v.change(keys[:32], func(s *State) error {
+	return nil, v.change(key, func(s *State) error {
 		s.replaceAccess(c)
 		return nil
 	})
@@ -284,16 +271,7 @@ func managePolicy(v *Vault, args []string) (any, error) {
 	op, name := arg(args, 0), arg(args, 1)
 	if op == "list" {
 		if v.configured() {
-			pw, err := v.input("Vault password", false)
-			if err != nil {
-				return nil, err
-			}
-			keys, err := v.auth(pw)
-			if err != nil {
-				return nil, err
-			}
-			defer clear(keys)
-			s, _, err := v.read(keys[:32])
+			s, err := v.ownerState()
 			return s.Policies, err
 		}
 		c, err := catalog(v)
@@ -326,17 +304,13 @@ func managePolicy(v *Vault, args []string) (any, error) {
 	default:
 		return nil, errors.New("use policy add, list or disable")
 	}
-	pw, err := v.input("Vault password", false)
+	key, err := v.ownerManagedKey()
 	if err != nil {
 		return nil, err
 	}
-	keys, err := v.auth(pw)
-	if err != nil {
-		return nil, err
-	}
-	defer clear(keys)
+	defer clear(key)
 	if op == "add" {
-		s, _, err := v.read(keys[:32])
+		s, _, err := v.read(key)
 		if err != nil {
 			return nil, err
 		}
@@ -353,5 +327,5 @@ func managePolicy(v *Vault, args []string) (any, error) {
 			return nil, errors.New("cancelled")
 		}
 	}
-	return v.admin(j, keys)
+	return v.admin(j, key)
 }

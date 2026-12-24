@@ -59,6 +59,10 @@ type Credential struct {
 	Updated     string   `json:"updated"`
 }
 
+func managedCredential(name string, fields []string) Credential {
+	return Credential{Name: name, Mode: "managed", Group: "default", Fields: fields}
+}
+
 type entry struct {
 	Credential
 	Sealed []byte

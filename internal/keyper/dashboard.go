@@ -155,7 +155,7 @@ func (h *serviceHost) api(j Job, auth string) (any, error) {
 				if err != nil {
 					return err
 				}
-				if a.Type != "http" || a.Plaintext() {
+				if !a.BuiltinHTTP() {
 					return terminalApproval
 				}
 			}
