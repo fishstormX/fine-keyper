@@ -424,8 +424,15 @@
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "Sans vérification, tout utilisateur de ce navigateur peut modifier les autorisations et afficher les identifiants manuels jusqu’à la fin de la session.",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "Saisissez le mot de passe de keyper init. La session dure jusqu’à 24 heures dans ce navigateur.",
   "More access than the requesting role": "Droits supérieurs à ceux du rôle demandeur",
-  "Get a local role creation link and a ticket to check the result.": "Obtenez un lien local pour créer un rôle et un ticket pour consulter le résultat.",
   "The agent can now retrieve this role name with its ticket.": "L’agent peut maintenant obtenir le nom du rôle avec son ticket.",
   "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "L’agent recevra le nom du rôle via ce ticket. Vérifiez son identifiant avant d’approuver.",
-  "Unassigned": "Non attribué"
+  "Unassigned": "Non attribué",
+  "Open the local role form and return a ticket.": "Ouvre le formulaire local de rôle et renvoie un ticket.",
+  "Open a managed credential form. Only the owner enters values.": "Ouvre le formulaire des identifiants gérés. Seul le propriétaire saisit les valeurs.",
+  "init --prompt requires a secure window and never reads terminal input.": "init --prompt exige une fenêtre sécurisée et ne lit aucune saisie du terminal.",
+  "No secure window is available. The owner must run keyper init in a private terminal.": "Aucune fenêtre sécurisée disponible. Le propriétaire doit exécuter keyper init dans un terminal privé.",
+  "Enter the credential in the local dashboard under Pending approvals.": "Saisissez les identifiants dans les demandes en attente du tableau de bord local.",
+  "Keeping Add a key at Ask also enables it on the default role. Each addition requires your password.": "Si vous gardez l’approbation pour l’ajout de clés, le rôle par défaut pourra aussi le demander. Chaque ajout exige votre mot de passe.",
+  "Save managed credential": "Enregistrer les identifiants gérés",
+  "Check the role and credential name. The agent receives the result, never these values.": "Vérifiez le rôle et le nom des identifiants. L’agent reçoit uniquement le résultat, jamais ces valeurs."
 }

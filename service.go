@@ -37,6 +37,7 @@ type Job struct {
 	verify          func() bool
 	// Set in-process only, after authenticating the owner for this decision.
 	passwordVerified bool
+	browserInput     bool
 
 	Role   string `json:"role,omitempty"`
 	Ticket string `json:"ticket,omitempty"`
@@ -94,7 +95,7 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 
 func clientOperation(op string) bool {
 	switch op {
-	case "ready", "list", "roles", "role.request", "permissions", "approval.prompt", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
+	case "ready", "list", "roles", "role.request", "credential.setup", "permissions", "approval.prompt", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
 		return true
 	}
 	return false
@@ -127,6 +128,9 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 		t, ok := s.Tickets[j.Ticket]
 		if !ok || t.Info.Actor != a || t.Info.Status != "pending" || t.Info.Expires <= time.Now().Unix() {
 			return nil, stale
+		}
+		if t.Info.OwnerInput {
+			return v.credentialDecision(t.Info), nil
 		}
 		if t.Info.Op == roleAdd {
 			return v.roleDecision(t.Info), nil

@@ -18,6 +18,7 @@ import (
 
 type clientOptions struct {
 	terminal             bool
+	noOpen               bool
 	owner                bool
 	role, socket, ticket string
 	wait                 time.Duration
@@ -106,16 +107,8 @@ func (v *Vault) dispatchCLI(j Job, o clientOptions) (any, error) {
 		j.PromptSeconds = int(o.wait / time.Second)
 	}
 	result, err := v.local(j)
-	// Standalone keyring-backed submissions have no listening dashboard.
-	// Start the standard local UI only after a permitted request exists.
-	if d, ok := result.(Decision); ok && err == nil && j.Op == "role.request" && d.ReviewURL == "" && !v.remote {
-		if _, running := v.running(); !running {
-			if ui, startErr := v.dashboard([]string{"start", "--no-open"}, clientOptions{terminal: o.terminal}); startErr == nil {
-				d.ReviewURL = ui.(uiStatus).URL + "/#role-request=" + d.Ticket
-				d.Message = ""
-				result = d
-			}
-		}
+	if err == nil && !v.remote && (j.Op == "role.setup" || j.Op == "role.request" || j.Op == "credential.setup") {
+		result, err = v.presentSetup(j.Op, result, o, openLocalPage)
 	}
 	if err != nil || o.wait == 0 || j.Ticket != "" {
 		return result, err
@@ -246,7 +239,7 @@ func (v *Vault) requestOwnerReview(id string) (Decision, error) {
 	if d.Ticket != id {
 		return Decision{}, stale
 	}
-	if d.Next == "owner_role_review" {
+	if d.Next == "owner_role_review" || d.Next == "owner_credential_input" {
 		return d, nil
 	}
 	d.OwnerCommand, d.Message = "", ""
@@ -394,6 +387,9 @@ func reviewTicket(call reviewCall, id string, allowPlaintext bool) (any, error) 
 	view, err := decodeAs[Inspection](data)
 	if err != nil {
 		return nil, err
+	}
+	if view.OwnerInput {
+		return nil, errors.New("Enter the credential in the local dashboard under Pending approvals.")
 	}
 	j := Job{Op: "approval.approve", Ticket: id, Name: view.Name, AllowPlaintext: allowPlaintext}
 	if view.Review != nil {

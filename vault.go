@@ -35,6 +35,7 @@ type Vault struct {
 	uiPort       int
 	reviewBase   string
 	noOpen       bool
+	promptOnly   bool
 	dialog       dialogFunc
 	purpose      string
 	role, socket string

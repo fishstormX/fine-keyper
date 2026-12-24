@@ -85,6 +85,7 @@ func (h *serviceHost) decideBrowser(j Job, key []byte, verify bool) (any, error)
 			}
 		}
 		var err error
+		j.browserInput = true
 		result, err = s.decide(j, localActor("").ID, true, key)
 		return err
 	})

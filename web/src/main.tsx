@@ -61,6 +61,7 @@ type Action = {
   rule?: string;
 };
 type Ticket = {
+  ownerInput?: boolean;
   setup?: boolean;
   mode?: Mode;
   id: string;
@@ -271,7 +272,13 @@ function App() {
     })();
   }, []);
   useEffect(() => {
-    if (!v || busy || dirtyAccess || f) return;
+    if (
+      !v ||
+      busy ||
+      dirtyAccess ||
+      (f && !(f.op === "result" && f.ticket?.op === "role.add"))
+    )
+      return;
     function followLink() {
       if (location.hash === "#new-role") {
         window.history.replaceState(null, "", location.pathname);
@@ -279,9 +286,10 @@ function App() {
         go(6);
         return;
       }
-      const link = /^#(new-role|role-request)=([a-f0-9]{24})$/.exec(
-        location.hash,
-      );
+      const link =
+        /^#(new-role|role-request|new-credential)=([a-f0-9]{24})$/.exec(
+          location.hash,
+        );
       if (!link) return;
       const [, kind, id] = link;
       window.history.replaceState(null, "", location.pathname);
@@ -293,7 +301,18 @@ function App() {
           { ticket: id },
         );
         await load();
-        if (info.op === "role.add" && info.id === id)
+        if (info.id !== id) return;
+        if (kind === "new-credential") {
+          if (info.op === "key.add" && info.ownerInput)
+            open({
+              op: "approval.approve",
+              name: info.name,
+              ticket: info,
+              fields: info.fields,
+            });
+          return;
+        }
+        if (info.op === "role.add")
           open({
             op: "approval.approve",
             name: "",
@@ -453,6 +472,11 @@ function App() {
         body.updated = f.ticket.snapshot;
         body.digest = f.digest;
       }
+      if (op === "approval.approve" && f.ticket?.ownerInput) {
+        body.values = Object.fromEntries(
+          (f.fields ?? []).map((field, i) => [field, str("secret" + i)]),
+        );
+      }
       if (op === "approval.approve" && f.ticket?.op === "role.add") {
         body.roleGrants = Object.fromEntries(
           Object.keys(operations).map((key) => [key, str(key)]),
@@ -489,7 +513,7 @@ function App() {
             " · " +
             f.ticket.id,
         );
-        modal({ op: "result", name: response.createdRole });
+        modal({ op: "result", name: response.createdRole, ticket: f.ticket });
       } else if (op === "get" || op === "run") {
         show(JSON.stringify(response, null, 2));
         modal({ op: "result", name });
@@ -649,8 +673,9 @@ function App() {
     "ui.verification": v.uiVerify
       ? t("Turn off password checks")
       : t("Turn on password checks"),
-    "approval.approve":
-      f?.ticket?.op === "role.add"
+    "approval.approve": f?.ticket?.ownerInput
+      ? t("Save managed credential")
+      : f?.ticket?.op === "role.add"
         ? t("Approve and create role")
         : t("Review and approve"),
     "approval.reject": t("Reject"),
@@ -1368,7 +1393,7 @@ function App() {
                 )}
               </p>
             )}
-            {f.ticket && (
+            {f.ticket && f.op !== "result" && (
               <>
                 {ticketLabel(f.ticket)}
                 <code>
@@ -1397,6 +1422,9 @@ function App() {
                     {f.enableAccess && (
                       <p className="warning">
                         {t(
+                          "Keeping Add a key at Ask also enables it on the default role. Each addition requires your password.",
+                        )}{" "}
+                        {t(
                           "Enabling access rules disables anonymous requests while locked.",
                         )}{" "}
                         {t(
@@ -1416,12 +1444,34 @@ function App() {
                       />
                     )}
                     {f.inputs && <pre>{JSON.stringify(f.inputs, null, 2)}</pre>}
-                    {f.fields && (
+                    {f.ticket.ownerInput && (
+                      <>
+                        <p>
+                          {t(
+                            "Check the role and credential name. The agent receives the result, never these values.",
+                          )}
+                        </p>
+                        {f.fields?.map((field, i) => (
+                          <label key={field}>
+                            <bdi>
+                              {f.name} · {field}
+                            </bdi>
+                            <input
+                              name={"secret" + i}
+                              type="password"
+                              autoComplete="new-password"
+                              required
+                            />
+                          </label>
+                        ))}
+                      </>
+                    )}
+                    {f.fields && !f.ticket.ownerInput && (
                       <p>
                         {t("Fields")} · {f.fields.join(", ")}
                       </p>
                     )}
-                    {f.itemInfo && (
+                    {f.itemInfo && !f.ticket.ownerInput && (
                       <pre>{JSON.stringify(f.itemInfo, null, 2)}</pre>
                     )}
                   </>

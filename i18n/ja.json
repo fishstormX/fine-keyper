@@ -424,8 +424,15 @@
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "確認をオフにすると、セッション終了までこのブラウザを使う人は誰でも権限の編集と手動資格情報の表示が可能です。",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "keyper init のパスワードを入力してください。このブラウザでは最長24時間ログインが続きます。",
   "More access than the requesting role": "申請元のロールを超える権限",
-  "Get a local role creation link and a ticket to check the result.": "ロールの作成リンクと結果確認用のチケットを取得します。",
   "The agent can now retrieve this role name with its ticket.": "ロールを作成しました。エージェントはチケットでロール名を取得できます。",
   "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "承認後、エージェントはこのチケットでロール名を受け取ります。チケット番号を確認してください。",
-  "Unassigned": "未割り当て"
+  "Unassigned": "未割り当て",
+  "Open the local role form and return a ticket.": "ローカルのロール作成画面を開き、チケットを返します。",
+  "Open a managed credential form. Only the owner enters values.": "管理対象の認証情報の入力画面を開きます。値は所有者のみが入力します。",
+  "init --prompt requires a secure window and never reads terminal input.": "init --prompt は安全なウィンドウが必要で、端末入力を読み取りません。",
+  "No secure window is available. The owner must run keyper init in a private terminal.": "安全なウィンドウがありません。所有者が専用端末で keyper init を実行してください。",
+  "Enter the credential in the local dashboard under Pending approvals.": "ローカル管理画面の承認待ちから認証情報を入力してください。",
+  "Keeping Add a key at Ask also enables it on the default role. Each addition requires your password.": "キーの追加を承認制にすると、既定のロールにも同じ権限が付きます。追加のたびにパスワードが必要です。",
+  "Save managed credential": "管理対象の認証情報を保存",
+  "Check the role and credential name. The agent receives the result, never these values.": "ロールと認証情報名を確認してください。エージェントには結果のみが届き、入力値は届きません。"
 }

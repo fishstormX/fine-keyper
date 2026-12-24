@@ -233,18 +233,25 @@ func (v *Vault) dashboardAddr() string {
 // Use an absolute system opener with a locally constructed URL. Only the
 // launcher opens the browser, never the detached child or keyper unlock.
 func (v *Vault) openDashboard() {
-	if v.noOpen || remoteSession() {
-		return
+	if !v.noOpen {
+		openLocalPage("http://" + v.dashboardAddr())
+	}
+}
+
+func openLocalPage(url string) bool {
+	if remoteSession() {
+		return false
 	}
 	if runtime.GOOS == "linux" {
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			return
+			return false
 		}
 	} else if !desktopAvailable() {
-		return
+		return false
 	}
-	url := "http://" + v.dashboardAddr()
 	if cmd := openURLCommand(url); cmd != nil && cmd.Start() == nil {
 		go cmd.Wait()
+		return true
 	}
+	return false
 }

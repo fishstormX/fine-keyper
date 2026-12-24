@@ -20,7 +20,7 @@ const version = "0.1.0-dev"
 
 func usageText() string {
 	return `Fine Keyper • ` + tr("Local credentials and approved actions") + `
-  keyper init [--manual]            ` + tr("Create a vault (--manual skips the OS keyring)") + `
+  keyper init [--manual] [--prompt]            ` + tr("Create a vault (--manual skips the OS keyring)") + `
   keyper ui | unlock [--socket PATH] | lock         ` + tr("Local dashboard / foreground unlock / lock") + `
   keyper ui [start] [--port N] [--no-open] [--socket PATH]
   keyper ui status | stop   ` + tr("Start in background / show URL / stop dashboard") + `
@@ -41,8 +41,10 @@ func usageText() string {
   keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
   keyper access apply FILE.yaml | show | reset
-  keyper role setup --json         ` + tr("Get a local role creation link and a ticket to check the result.") + `
-  keyper role request [--role NAME] [--socket PATH] [--wait]  ` + tr("Request a new role. Only the owner can name and approve it.") + `
+  keyper role setup [--no-open] --json   ` + tr("Open the local role form and return a ticket.") + `
+  keyper --role ROLE credential setup NAME [--fields token,username] [--no-open] --json
+                                  ` + tr("Open a managed credential form. Only the owner enters values.") + `
+  keyper role request [--no-open] [--role NAME] [--socket PATH] [--wait]  ` + tr("Request a new role. Only the owner can name and approve it.") + `
   keyper roles [--socket PATH]     ` + tr("List available named roles and effective permissions") + `
   keyper permissions [OP] [--role NAME] [--socket PATH]
   keyper approve ID [--role NAME] [--socket PATH]  ` + tr("Request desktop review or show the owner’s terminal command. Never runs the action.") + `
@@ -60,6 +62,7 @@ func usageText() string {
 		tr("Select a role with --role NAME and an OS-authenticated service with --socket PATH."),
 		tr("Use --wait [--timeout SECONDS] to wait for approval. Resume a run with --ticket ID."),
 		tr("Eligible HTTPS requests prompt immediately on the owner desktop. No watcher required."),
+		tr("init --prompt requires a secure window and never reads terminal input."),
 		tr("macOS/Windows use native secure input. --terminal, SSH and headless sessions skip dialogs."),
 		tr("--json only formats output. Use --json --terminal for JSON without native dialogs."),
 		tr("Code approval needs a terminal and exact name."),
@@ -205,7 +208,7 @@ func cli(a []string) (any, error) {
 		v.purpose += " " + name
 	}
 	scoped := remote || o.role != ""
-	if scoped && !slices.Contains([]string{"doctor", "list", "role", "roles", "permissions", "approve", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
+	if scoped && !slices.Contains([]string{"doctor", "list", "role", "roles", "credential", "permissions", "approve", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
 		return nil, forbidden
 	}
 	switch op {
@@ -220,6 +223,12 @@ func cli(a []string) (any, error) {
 	case "init":
 		if v.id != "" {
 			return nil, errors.New("vault already exists")
+		}
+		v.promptOnly = has(a, "--prompt")
+		for _, opt := range a[1:] {
+			if opt != "--prompt" && opt != "--manual" {
+				return nil, invalid
+			}
 		}
 		p, err := v.input("New vault password (12+ characters)", true)
 		if err != nil {
@@ -240,7 +249,19 @@ func cli(a []string) (any, error) {
 	switch op {
 	case "access":
 		return v.configure(a[1:])
-	case "role":
+	case "credential", "role":
+		o.noOpen = has(a, "--no-open")
+		a = slices.DeleteFunc(a, func(s string) bool { return s == "--no-open" })
+		if op == "credential" {
+			if name != "setup" || (len(a) != 3 && (len(a) != 5 || a[3] != "--fields")) {
+				return nil, invalid
+			}
+			job, err := credentialSetup(a[2], strings.Split(flag(a, "fields", "token"), ","))
+			if err != nil {
+				return nil, err
+			}
+			return v.dispatchCLI(job, o)
+		}
 		if name == "setup" {
 			if len(a) != 2 || scoped || o.wait != 0 {
 				return nil, invalid
@@ -250,7 +271,7 @@ func cli(a []string) (any, error) {
 					return nil, err
 				}
 			}
-			return v.local(Job{Op: "role.setup"})
+			return v.dispatchCLI(Job{Op: "role.setup"}, o)
 		}
 		if len(a) != 2 || name != "request" {
 			return nil, invalid

@@ -126,9 +126,17 @@ keyper skill status
 keyper roles --json
 ```
 
-**先确认角色，再使用密钥。** 建议由你本人在「设置 → 权限与审批」或通过命令行[创建和管理角色](docs/access.zh-CN.md)。Agent 可以运行 `keyper ui start` 打开本机管理页，登录、创建角色和分配权限由你操作。
+**让 Agent 发起首次设置。** 例如告诉它「帮我接入 OpenRouter」。Agent 先执行 `keyper doctor --json`，跳过已经完成的步骤。
 
-**优先使用具名角色。** 已指定角色时沿用该角色。未指定时，Agent 先运行 `keyper roles --json`，查看当前系统账号可用的角色及实际权限，选择与自身和任务明确匹配的角色。多个角色都合适时请用户选择，没有合适角色时，可向用户提供创建入口，或在获得授权后发起角色申请。**只有用户明确同意本次使用缺省角色，Agent 才能省略 `--role` 执行业务操作。** 未指定、查询失败、列表为空或权限不足都不代表同意。
+| Agent 发起 | 你在本机填写和确认 | Agent 收到 |
+| --- | --- | --- |
+| 未初始化时执行 `keyper init --prompt --json` | 在系统安全窗口设置并确认密码 | 初始化结果 |
+| 尚未分配角色时执行 `keyper role setup --json` | 在本机表单登录、命名角色并确认权限 | 票据中的 `createdRole` |
+| 缺少凭据且有权限时执行 `keyper --role codex credential setup openrouter --fields token --json` | 在本机表单的隐藏输入框填写并保存 API Key | 凭据名和处理状态 |
+
+Agent 按票号等待，收到结果后使用实际分配的角色继续。桌面环境会自动打开对应表单，未弹出时可在服务所在机器打开返回的 `reviewUrl`。不要在聊天里发送密码或密钥。[权限与无窗口处理](docs/access.zh-CN.md)
+
+**优先使用具名角色。** 已指定角色时沿用该角色。未指定时，Agent 先运行 `keyper roles --json`，查看当前系统账号可用的角色及实际权限，选择与自身和任务明确匹配的角色。多个角色都合适时请用户选择，未分配且没有合适角色时，Agent 直接发起带票号的角色创建流程。**只有用户明确同意本次使用缺省角色，Agent 才能省略 `--role` 执行业务操作。** 未指定、查询失败、列表为空或权限不足都不代表同意。
 
 例如，告诉 Codex「以 `codex` 角色使用 Fine Keyper」。Agent 先说明角色并运行 `keyper --role codex permissions --json` 核对权限。
 
@@ -185,7 +193,7 @@ keyper approvals approve a1b2c3d4e5f60718293a4b5c --terminal
 
 **申请创建角色**默认不允许。缺省角色和申请方的 `role.add` 都设为「需要审批」后，Agent 可运行 `keyper --role codex role request --json`，将 `reviewUrl` 交给你。打开链接，填写角色名，按需收紧权限，输入保险箱密码并批准。Agent 使用原身份运行 `keyper --role codex approvals status ID --json`，从 `createdRole` 取得新角色名。
 
-**还没有角色时**，本机 Agent 执行 `keyper role setup --json`，把返回的 `reviewUrl` 和票号发给你。点击这条专属链接，填写角色名、核对权限并输入密码确认。Agent 通过 `keyper approvals status ID --wait --timeout 300 --json` 等待并从 `createdRole` 取得角色名，无需你再发一遍。
+**还没有角色时**，本机 Agent 执行 `keyper role setup --json`，把返回的 `reviewUrl` 和票号发给你。在自动打开的表单中填写角色名、核对权限并输入密码确认。Agent 通过 `keyper approvals status ID --wait --timeout 300 --json` 等待并从 `createdRole` 取得角色名，无需你再发一遍。
 
 你可以告诉 Codex「用 Fine Keyper 的 `codex` 角色执行」。打开 **设置 → 权限与审批**，配置「缺省角色」，再点 **+** 新增 `codex`，逐项选择「不允许」「需要审批」（逐次验密）「免密审批」（逐次确认）「无需审批」。新角色初始复制缺省权限。缺省角色也是所有具名角色的逐项上限，已有角色同样受限。下调上限会收紧超限权限，再上调不会自动恢复。保存时需逐项核对高亮的扩权内容，并勾选确认。未知角色和未配置的操作一律拒绝。角色名是公开的，同一本机账号下的程序都能选择任一角色。
 

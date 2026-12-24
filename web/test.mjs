@@ -490,7 +490,9 @@ try {
   assert.equal(permissions["key.delete"], "ask");
   assert.equal(permissions["action.add"], "ask_no_password");
   assert.equal(permissions["key.read"], "deny");
-  const role = JSON.parse(cli("--role", "codex", "role", "request", "--json"));
+  const role = JSON.parse(
+    cli("--role", "codex", "role", "request", "--no-open", "--json"),
+  );
   assert.equal(role.status, "pending");
   assert.equal(role.reviewUrl, address + "/#role-request=" + role.ticket);
   const reviewPage = await page.context().newPage();
@@ -641,7 +643,7 @@ try {
   assert.throws(() => cli("list", "--json"));
   // No configured roles and the vault is locked. The dashboard must keep
   // the exact ticket across login, review, and the final CLI status read.
-  const setup = JSON.parse(cli("role", "setup", "--json"));
+  const setup = JSON.parse(cli("role", "setup", "--no-open", "--json"));
   assert.equal(setup.status, "pending");
   assert.equal(setup.reviewUrl, address + "/#new-role=" + setup.ticket);
   const setupStatus = () =>
@@ -687,6 +689,41 @@ try {
       .permissions["key.use"],
     "ask",
   );
+  const agent = (...args) => cli("--role", "local-agent", ...args, "--json");
+  const entry = JSON.parse(
+    agent(
+      "credential",
+      "setup",
+      "provider-demo",
+      "--fields",
+      "token,account",
+      "--no-open",
+    ),
+  );
+  assert.equal(entry.reviewUrl, address + "/#new-credential=" + entry.ticket);
+  assert.equal(entry.status, "pending");
+  assert.ok(!entry.opened);
+  const receipt = () => JSON.parse(agent("approvals", "status", entry.ticket));
+  assert.equal(receipt().mode, "ask");
+  await page.goto(entry.reviewUrl);
+  await dialog.getByText(entry.ticket, { exact: false }).waitFor();
+  assert.equal(
+    await dialog.locator("[name=secret0]").getAttribute("type"),
+    "password",
+  );
+  await field("secret0", fake);
+  await field("secret1", "demo");
+  await confirm("Save managed credential");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(receipt().status, "approved");
+  assert.equal(receipt().name, "provider-demo");
+  const catalog = agent("list");
+  assert.ok(
+    JSON.parse(catalog).some(
+      (c) => c.name === "provider-demo" && c.mode === "managed",
+    ),
+  );
+  assert.ok(!(catalog + JSON.stringify(receipt())).includes(fake));
   console.log("Dashboard and CLI integration passed");
 } finally {
   await browser?.close();

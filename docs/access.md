@@ -4,9 +4,9 @@
 
 ## Give an agent a role
 
-We recommend creating roles and managing permissions yourself in the dashboard or CLI. Your agent can launch the local dashboard with `keyper ui` or `keyper ui start`, then leave sign-in and setup to you. Before acting, the agent should name its role and check its permissions. If that role is missing or lacks permission, the agent should stop and leave configuration changes to you.
+The agent launches the relevant setup window. You choose role names, enter credentials and confirm grants. Existing access settings remain under your control. The agent must check the selected role and its permissions before acting.
 
-**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If none fits, offer the owner a role setup link or request a new role with permission. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
+**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If unassigned and none fits, launch the ticketed role form. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
 
 A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task.” Each permission is limited by the same operation on the default role. With no `--role` it checks **Default role**. Unknown names and missing grants are denied. Any process using the same local account can select any role. Use separate OS accounts and vaults to isolate mutually untrusted clients.
 
@@ -26,15 +26,23 @@ The permission order is `deny < ask < ask_no_password < allow`. The dashboard hi
 ## Let an agent request a role
 
 1. In Settings, enable **Request a new role** for both the default and requesting role. Only `deny` (also the omitted value) and `ask` are valid. The legacy `users` format cannot delegate role creation.
-2. The agent runs `keyper --role codex role request --json` once. Keep the ticket and give the owner its `reviewUrl`. If necessary, a local keyring-backed request starts the dashboard without opening a browser. A local link must be opened on the machine running the service.
+2. The agent runs `keyper --role codex role request --json` once. Keep the ticket and give the owner its `reviewUrl`. If necessary, a local keyring-backed request starts the dashboard and opens the exact form. A local link must be opened on the machine running the service.
 3. The owner opens the link or selects the ticket under **Pending approvals**. Check the requester and ticket. Choose a unique name, review or reduce each default permission, check the confirmation box and enter the vault password. A new role can exceed the requester's own grants up to the default ceiling. The link carries no authorization. A private terminal also supports `keyper approvals approve ID --terminal` with the full default grants.
 4. The agent runs `keyper --role codex approvals status ID --json` with the original identity. After approval, `createdRole` contains the name. Check effective permissions before using it. The ticket lasts 15 minutes. Use `--wait` only if the owner already has access to the queue.
 
 ### First role on this machine
 
-An unassigned local agent runs `keyper role setup --json` once, without a role or socket. The dashboard starts if needed. Send the returned `reviewUrl` and `ticket` to the owner, then wait with `keyper approvals status ID --wait --timeout 300 --json`. The owner opens that exact link, signs in, verifies the ticket ID, names the role and approves the grants with a fresh password. On `approved` use `createdRole`. On timeout, query the same ID again. A rejection or expiry ends the flow.
+An unassigned local agent runs `keyper role setup --json` once, without a role or socket. The dashboard starts if needed and opens the exact form. Send the returned `reviewUrl` and `ticket` to the owner, then wait with `keyper approvals status ID --wait --timeout 300 --json`. The owner opens that exact link, signs in, verifies the ticket ID, names the role and approves the grants with a fresh password. On `approved` use `createdRole`. On timeout, query the same ID again. A rejection or expiry ends the flow.
 
-The link expires in 15 minutes. Before it is opened, the ID is kept only by the running dashboard and a restart invalidates it. Once opened after login, the encrypted approval queue tracks the same ticket. Initial approval enables access rules using the built-in limits. This invalidates other pending operations and policy approvals. An explicit `default.role.add: deny` or legacy `users` configuration blocks setup. An omitted grant permits an owner setup link only. Delegated creation still requires `ask`. Setup grants no default-role business access.
+The link expires in 15 minutes. Before it is opened, the ID is kept only by the running dashboard and a restart invalidates it. Once opened after login, the encrypted approval queue tracks the same ticket. Initial approval enables access rules. If you keep **Add a key** at **Ask for approval**, both the default and first role can request additions with your password. Choose **Deny** to keep this off. Existing defaults are never raised by setup. This invalidates other pending operations and policy approvals. An explicit `default.role.add: deny` or legacy `users` configuration blocks setup. An omitted grant permits an owner setup link only. Delegated creation still requires `ask`. Setup grants no default-role business access.
+
+### Vault and credential prompts
+
+The agent checks `keyper doctor --json` first. For an empty local vault, `keyper init --prompt --json` waits for a secure system window and never reads terminal input. Cancellation ends the attempt. If no secure desktop is available, the owner runs `keyper init` in a private terminal.
+
+After checking existing actions and credentials, the agent runs `keyper --role codex credential setup openrouter --fields token --json`, then `keyper --role codex approvals status ID --wait --timeout 300 --json`. Substitute the actual role, public credential name and up to 16 distinct field names. The default field is `token`. Only a signed-in owner can fill and save this Managed credential. `key.add: deny` blocks the request. `ask` requires a fresh password. Even `allow` requires the owner to enter the value. Saving checks the ticket and cannot overwrite a credential. The ticket contains no value.
+
+Role and credential forms open in the local dashboard. The CLI returns a ticket and, when available, a `reviewUrl`. `opened: true` means the desktop launcher started. SSH, headless sessions, `--terminal`, `--no-open` and remote socket calls skip browser launch. Open the link on the service machine if needed. Closing the form leaves the ticket pending for the remainder of its 15 minutes. Check the same ID, never submit duplicates.
 
 ## Configure permissions from the CLI
 
@@ -102,7 +110,7 @@ Native dialogs use the language of the process showing them. With a service, thi
 
 ### Desktop and terminal input
 
-On macOS and Windows, `keyper init` opens one secure window with two password fields. Management commands use a separate masked window for each required secret. Enter submits. Esc or Cancel aborts the command. Linux uses hidden terminal input and supports HTTPS approval with Zenity.
+On macOS and Windows, `keyper init` opens one secure window with two password fields. Management commands use a separate masked window for each required secret. Enter submits. Esc or Cancel aborts the command. Linux with Zenity supports two masked initialization prompts and HTTPS approval. Other Linux CLI input uses a private terminal.
 
 Use `--terminal` to skip windows. SSH, headless sessions, Windows services and Server Core also skip them. If native input is unavailable, Keyper requires a hidden interactive terminal prompt and refuses piped passwords. A service started with `--terminal` stays in terminal mode. `--json` only changes output formatting. Secure input and approval dialogs work the same way even when stdout is redirected. Use `--json --terminal` to receive structured output without windows. Commands that require a password still need an interactive terminal in this mode.
 

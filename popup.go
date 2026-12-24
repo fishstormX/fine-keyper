@@ -62,13 +62,21 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 		return reply, noWindow
 	}
 	if runtime.GOOS == "linux" {
-		if request.approvalPassword {
-			raw, err := exec.CommandContext(ctx, "/usr/bin/zenity", "--password", "--title=Fine Keyper · "+request.Prompt).Output()
-			defer clear(raw)
-			if err != nil {
-				return dialogResponse{}, cancelled
+		if request.approvalPassword || request.Confirm {
+			prompts := []string{request.Prompt}
+			if request.Confirm {
+				prompts = append(prompts, tr("Confirm password"))
 			}
-			return dialogResponse{Choice: "input", Values: []string{strings.TrimSuffix(string(raw), "\n")}}, nil
+			for _, prompt := range prompts {
+				raw, err := exec.CommandContext(ctx, "/usr/bin/zenity", "--password", "--title=Fine Keyper · "+prompt).Output()
+				defer clear(raw)
+				if err != nil {
+					return dialogResponse{}, cancelled
+				}
+				reply.Values = append(reply.Values, strings.TrimSuffix(string(raw), "\n"))
+			}
+			reply.Choice = "input"
+			return reply, nil
 		}
 		if request.Review == "" {
 			return reply, noWindow
@@ -157,6 +165,9 @@ func (v *Vault) input(prompt string, confirm bool) (string, error) {
 		if !errors.Is(err, noWindow) {
 			return "", cancelled
 		}
+	}
+	if v.promptOnly {
+		return "", errors.New("No secure window is available. The owner must run keyper init in a private terminal.")
 	}
 	p, err := secret(prompt)
 	if err != nil || !confirm {

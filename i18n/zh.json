@@ -424,8 +424,15 @@
   "With checks off, anyone using this signed-in browser can edit permissions and reveal manual credentials until the session ends.": "关闭验证后，会话结束前，任何使用此浏览器的人都可以修改权限和查看手动凭据。",
   "Use your keyper init password. This browser stays signed in for up to 24 hours.": "请输入 keyper init 时设置的密码。此浏览器登录最长有效 24 小时。",
   "More access than the requesting role": "以下权限高于申请方，请重点核对",
-  "Get a local role creation link and a ticket to check the result.": "生成本机角色创建链接及可查询结果的票号。",
   "The agent can now retrieve this role name with its ticket.": "角色已创建，Agent 可凭原票号取得角色名。",
   "The agent will receive the role name through this ticket. Check the ticket ID before approving.": "批准后，Agent 可凭此票号获取新角色名。请先核对票号。",
-  "Unassigned": "尚未分配"
+  "Unassigned": "尚未分配",
+  "Open the local role form and return a ticket.": "打开本机角色创建窗口并返回票号。",
+  "Open a managed credential form. Only the owner enters values.": "打开托管凭据录入窗口，由所有者填写密钥值。",
+  "init --prompt requires a secure window and never reads terminal input.": "init --prompt 仅使用安全窗口，不读取终端输入。",
+  "No secure window is available. The owner must run keyper init in a private terminal.": "没有可用的安全窗口。请所有者在私人终端执行 keyper init。",
+  "Enter the credential in the local dashboard under Pending approvals.": "请在本机管理页的「待审批」中录入凭据。",
+  "Keeping Add a key at Ask also enables it on the default role. Each addition requires your password.": "如果保留「新增密钥 → 需要审批」，缺省角色也会获得这项申请权限。每次新增都需要你输入保险箱密码。",
+  "Save managed credential": "保存托管凭据",
+  "Check the role and credential name. The agent receives the result, never these values.": "请核对角色和凭据名称。Agent 只会收到处理结果，无法通过票据读取下方填写的值。"
 }

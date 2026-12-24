@@ -59,7 +59,9 @@ func (s *State) canSetupRole(a Actor) bool {
 
 func (s *State) roleDefaults() Grants {
 	if s.Access == nil {
-		return builtInGrants()
+		proposed := builtInGrants()
+		proposed["key.add"] = ask
+		return proposed
 	}
 	return *s.Access.Default
 }

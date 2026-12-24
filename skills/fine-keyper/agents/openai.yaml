@@ -1,4 +1,4 @@
 interface:
   display_name: "Fine Keyper"
   short_description: "Connect providers and use API keys without sharing secrets"
-  default_prompt: "Use $fine-keyper to check my role and existing actions before connecting this provider. Leave credential entry and approval decisions to me."
+  default_prompt: "Use $fine-keyper to connect this provider. Launch any missing vault, role and credential forms for me, then wait for my input and continue."

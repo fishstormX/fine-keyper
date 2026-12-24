@@ -18,6 +18,7 @@ type Ticket struct {
 }
 
 type RequestInfo struct {
+	OwnerInput  bool   `json:"ownerInput,omitempty"`
 	Setup       bool   `json:"setup,omitempty"`
 	CreatedRole string `json:"createdRole,omitempty"`
 	Mode        string `json:"mode,omitempty"`
@@ -118,6 +119,7 @@ func (s *State) expire(now int64) {
 
 func (s *State) queue(a Actor, op string, j Job) (RequestInfo, error) {
 	info := RequestInfo{ID: hex.EncodeToString(random(12)), Actor: a, Op: op, Name: j.Name, Status: "pending", Expires: time.Now().Unix() + 900}
+	info.OwnerInput = op == "key.add" && j.Op == "credential.setup"
 	return s.enqueueTicket(info, j)
 }
 
@@ -198,6 +200,10 @@ func (s *State) inspect(t Ticket) (Inspection, error) {
 		}
 	case "key.add", "key.update":
 		out.Item = &t.Payload.Item
+		if info.OwnerInput {
+			out.Fields = t.Payload.Item.Fields
+			break
+		}
 		for k := range t.Payload.Values {
 			out.Fields = append(out.Fields, k)
 		}
@@ -254,6 +260,11 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 		}
 		if s.Access == nil {
 			grants := builtInGrants()
+			// Only an explicit owner choice on the initial setup form can
+			// enable password-gated additions on the default role.
+			if j.RoleGrants["key.add"] == ask {
+				grants["key.add"] = ask
+			}
 			cfg, e := resolveAccess(Access{Default: &grants})
 			if e != nil {
 				return info, e
@@ -275,6 +286,23 @@ func (s *State) decide(j Job, who string, owner bool, key []byte) (RequestInfo, 
 	}
 	if rights.Permissions[info.Op] == ask && (!owner || !j.passwordVerified) {
 		return info, passwordRequired
+	}
+	if info.OwnerInput {
+		if !owner || !j.browserInput || info.Op != "key.add" || t.Payload.Op != "credential.setup" {
+			return info, forbidden
+		}
+		if len(j.Values) != len(view.Fields) {
+			return info, errInput
+		}
+		for _, field := range view.Fields {
+			if j.Values[field] == "" {
+				return info, errInput
+			}
+		}
+		if err := s.put(t.Payload.Item, j.Values, key, false); err != nil {
+			return info, err
+		}
+		return s.finish(t, "approved", who), nil
 	}
 	switch info.Op {
 	case roleAdd:
@@ -440,6 +468,21 @@ func (v *Vault) perform(j Job, key []byte, a Actor, owner bool) (any, error) {
 			}
 			result, err = s.decide(j, a.ID, owner, key)
 			return err
+		case "credential.setup":
+			mode := rights.Permissions["key.add"]
+			if (mode != allow && !needsReview(mode)) || j.Values != nil || j.Ticket != "" {
+				return forbidden
+			}
+			proposal, e := credentialSetup(j.Name, j.Item.Fields)
+			if e != nil {
+				return e
+			}
+			info, e := s.queue(a, "key.add", proposal)
+			if e != nil {
+				return e
+			}
+			result = v.credentialDecision(info)
+			return nil
 		case "role.request":
 			if rights.Permissions[roleAdd] != ask || j.Name != "" || j.RoleGrants != nil || j.Access != nil || j.Ticket != "" {
 				return forbidden

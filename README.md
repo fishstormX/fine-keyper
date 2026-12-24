@@ -126,9 +126,17 @@ keyper skill status
 keyper roles --json
 ```
 
-**Confirm the role before using a key.** We recommend that you [create and manage roles](docs/access.md) yourself in **Settings → Access & approvals** or through the CLI. An agent can open the local dashboard with `keyper ui start`. You sign in, create the role and assign permissions.
+**Let the agent launch setup.** Ask it to connect a provider, for example OpenRouter. It checks `keyper doctor --json` and skips completed steps.
 
-**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If none fits, offer the owner a role setup link or request a new role with permission. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
+| Agent launches | You provide on this machine | Agent receives |
+| --- | --- | --- |
+| `keyper init --prompt --json` for an empty vault | Set and confirm the password in a secure system window | Initialization status |
+| `keyper role setup --json` when unassigned | Sign in, name the role and confirm permissions in the local form | `createdRole` on the ticket |
+| `keyper --role codex credential setup openrouter --fields token --json` when missing and permitted | Enter the API key in a masked local form and save | Credential name and status |
+
+The agent waits on each ticket, then continues with the assigned name. The forms open automatically on a local desktop. Use the returned `reviewUrl` on the service machine if needed. Never paste a password or key into chat. [Permissions and fallbacks](docs/access.md)
+
+**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If unassigned and none fits, launch the ticketed role form. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
 
 Tell Codex “Use Fine Keyper as `codex`.” The agent states the role and checks `keyper --role codex permissions --json` before acting.
 
@@ -187,7 +195,7 @@ Tell Codex “Use Fine Keyper as `codex`.” In **Settings → Access & approval
 
 **Role requests** are disabled unless `role.add` is set to `ask` for the requester and the default. Run `keyper --role codex role request --json` to get a local `reviewUrl`. The owner opens it, names the role, optionally narrows the permissions and approves with the vault password. The agent reads `createdRole` with `keyper --role codex approvals status ID --json`.
 
-**No assigned role yet?** The local agent runs `keyper role setup --json` and shares the returned `reviewUrl` and ticket. Open that exact link, name the role, review permissions and approve with your password. The agent waits using `keyper approvals status ID --wait --timeout 300 --json`. It gets the name in `createdRole` without asking you to type it again.
+**No assigned role yet?** The local agent runs `keyper role setup --json` and shares the returned `reviewUrl` and ticket. In the form that opens, name the role, review permissions and approve with your password. The agent waits using `keyper approvals status ID --wait --timeout 300 --json`. It gets the name in `createdRole` without asking you to type it again.
 
 Review the highlighted increases and check the confirmation box before saving. Converting a legacy configuration removes other accounts and reviewers. Applying or resetting permissions clears open tickets and revokes policy approvals. You can also apply an [access file](examples/access.yaml) from a private terminal. Skip this command if you configured roles in the dashboard.
 
