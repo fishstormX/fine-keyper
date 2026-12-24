@@ -1,12 +1,15 @@
 package keyper
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"time"
 
+	"github.com/fishstormX/fine-keyper/internal/action"
 	"github.com/fishstormX/fine-keyper/internal/identity"
 	"github.com/fishstormX/fine-keyper/native"
 )
@@ -131,3 +134,84 @@ func readReply(input io.Reader, output io.Writer, verify func() bool) (any, erro
 	err := json.Unmarshal(r.Data, &data)
 	return data, err
 }
+
+func (v *Vault) local(j Job) (any, error) {
+	j.Role = v.role
+	j.NoPopup = v.dialog == nil
+	j.CheckSource = !j.NoPopup && j.verify != nil
+	if v.remote {
+		return socketCall(v.socket, j)
+	}
+	data, err := v.dispatch(j)
+	if j.Op == "action.request" && j.Role == "" && errors.Is(err, locked) && !v.configured() {
+		return v.enqueue(j.Source)
+	}
+	return data, err
+}
+
+func (v *Vault) dispatch(j Job) (any, error) {
+	if e, ok := v.running(); ok && j.Op != "review" {
+		// CLI RPC never transports a password or accepts administrative writes.
+		if j.Password != "" || !clientOperation(j.Op) && j.Op != "lock" && j.Op != "role.setup" {
+			return nil, locked
+		}
+		if j.Role != "" || j.Ticket != "" {
+			j.Op = "scoped." + j.Op
+		}
+		// Older services read a complete request before replying. Do not
+		// open a duplex stream until the service advertises support.
+		j.CheckSource = j.CheckSource && e.SourceCheck
+		b, _ := json.Marshal(j)
+		var body io.Reader = bytes.NewReader(b)
+		var check *io.PipeWriter
+		if j.CheckSource {
+			r, w := io.Pipe()
+			defer w.Close()
+			check = w
+			body = io.MultiReader(body, r)
+		}
+		req, _ := http.NewRequest("POST", "http://"+e.Addr+"/api", body)
+		if check != nil {
+			req.Header.Set("Keyper-Source-Check", "1")
+		}
+		req.Header.Set("Authorization", "Bearer "+e.Token)
+		req.Header.Set("Content-Type", "application/json")
+		c := http.Client{Timeout: 85*time.Second + native.PromptLimit, Transport: &http.Transport{}, CheckRedirect: action.HTTPClient.CheckRedirect}
+		res, err := c.Do(req)
+		if err != nil {
+			return nil, errors.New("local service unavailable")
+		}
+		defer res.Body.Close()
+		if check != nil && res.StatusCode == http.StatusOK {
+			return readReply(res.Body, check, j.verify)
+		}
+		raw, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode != 200 {
+			var fail struct{ Error string }
+			json.Unmarshal(raw, &fail)
+			if fail.Error == "" || fail.Error == locked.Error() {
+				return nil, locked
+			}
+			return nil, errors.New(fail.Error)
+		}
+		var data any
+		err = json.Unmarshal(raw, &data)
+		return data, err
+	}
+	if j.Op == "lock" {
+		_, err := v.db.Exec("UPDATE vault SET locked=1")
+		return nil, err
+	}
+	k, err := v.auto()
+	if err != nil {
+		return nil, err
+	}
+	defer clear(k)
+	return v.use(j, k)
+}
+
+// A password login can unlock both compartments for the browser. A
+// CLI service token or a keyring unlock never gets this session key.
