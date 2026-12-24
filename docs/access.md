@@ -6,6 +6,8 @@
 
 We recommend creating roles and managing permissions yourself in the dashboard or CLI. Your agent can launch the local dashboard with `keyper ui` or `keyper ui start`, then leave sign-in and setup to you. Before acting, the agent should name its role and check its permissions. If that role is missing or lacks permission, the agent should stop and leave configuration changes to you.
 
+**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If none fits, ask the user to create or assign one. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
+
 A role is a public label. Tell Codex “Use Fine Keyper as `codex` for this task.” The CLI checks **only** that role. With no `--role` it checks **Default role**. Unknown names and missing grants are denied. Any process using the same local account can select any role. Use separate OS accounts and vaults to isolate mutually untrusted clients.
 
 ## Configure permissions in the dashboard
@@ -94,6 +96,8 @@ keyper --role codex run github.example --ticket ID --json
 ```
 
 An approved run resumes automatically while waiting. Otherwise repeat the same command with the same public inputs and `--ticket ID`. Authorization is bound to the OS identity, role, action snapshot, credential revision and inputs. A run consumes its grant once before execution, even if the external operation fails. An approved mutation is applied by the reviewer. Never repeat a deletion or replacement to collect its result.
+
+**Agents may initiate review.** For a pending HTTPS ticket, run `keyper --role codex approve ID --json` with the original role and ticket ID. This opens the owner's native prompt without granting access or running the action. The owner decides and enters the vault password for `ask`. Without a desktop or after dismissal, the ticket stays pending. Respect Later and never loop prompts. Python, local commands and plaintext injection still need the owner's terminal. Leave `approvals approve` and `action approve` to human reviewers.
 
 ## Review in another terminal
 

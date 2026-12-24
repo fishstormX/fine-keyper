@@ -406,5 +406,7 @@
   "Permissions: deny, ask (password), ask_no_password (confirmation only), allow.": "Droits : deny refus, ask mot de passe, ask_no_password confirmation seule, allow autorisation.",
   "Manual credentials can only be revealed in the dashboard.": "Les identifiants manuels ne sont visibles que dans le tableau de bord.",
   "this approval requires the owner's vault password": "Le mot de passe du coffre du propriétaire est requis",
-  "Confirm approval · Vault password": "Confirmer l’approbation · Mot de passe du coffre"
+  "Confirm approval · Vault password": "Confirmer l’approbation · Mot de passe du coffre",
+  "List available named roles and effective permissions": "Afficher les rôles nommés disponibles et leurs droits effectifs",
+  "Ask the owner to review your ticket on the desktop. Never runs the action.": "Demander au propriétaire d’examiner votre demande sur son bureau. Cette commande n’exécute aucune action."
 }

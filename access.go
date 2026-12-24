@@ -205,6 +205,31 @@ func (s *State) rights(a Actor) (Rights, error) {
 	return r, nil
 }
 
+// Discover only the named roles selectable by the authenticated OS account.
+// This neither selects the default role nor requires it to be usable.
+func (s *State) namedRoles(a Actor) (map[string]Grants, error) {
+	if a.ID == "" || a.Role != "" {
+		return nil, forbidden
+	}
+	roles := map[string]Grants{}
+	if s.Access == nil {
+		if a.ID != localActor("").ID {
+			return nil, forbidden
+		}
+		return roles, nil
+	}
+	if _, ok := s.Access.IDs[a.ID]; !ok {
+		return nil, forbidden
+	}
+	for name := range s.Access.Roles {
+		r, err := s.rights(Actor{ID: a.ID, Role: name})
+		if err == nil {
+			roles[name] = r.Permissions
+		}
+	}
+	return roles, nil
+}
+
 func (v *Vault) configure(args []string) (any, error) {
 	var c *Access
 	var err error

@@ -40,7 +40,9 @@ func usageText() string {
   keyper action edit NAME | approve NAME [--allow-plaintext] | test NAME
   keyper run NAME [--input field=value ...]
   keyper access apply FILE.yaml | show | reset
+  keyper roles [--socket PATH]     ` + tr("List available named roles and effective permissions") + `
   keyper permissions [OP] [--role NAME] [--socket PATH]
+  keyper approve ID [--role NAME] [--socket PATH]  ` + tr("Ask the owner to review your ticket on the desktop. Never runs the action.") + `
   keyper approvals list | show ID | approve ID [--allow-plaintext] | reject ID
   keyper approvals status ID | watch [--popup]  ` + tr("Optional recovery only") + `
   keyper audit list [--owner]
@@ -194,7 +196,7 @@ func cli(a []string) (any, error) {
 		v.purpose += " " + name
 	}
 	scoped := remote || o.role != ""
-	if scoped && !slices.Contains([]string{"doctor", "list", "permissions", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
+	if scoped && !slices.Contains([]string{"doctor", "list", "roles", "permissions", "approve", "approvals", "run", "action", "add", "update", "delete", "enable", "disable"}, op) {
 		return nil, forbidden
 	}
 	switch op {
@@ -229,6 +231,16 @@ func cli(a []string) (any, error) {
 	switch op {
 	case "access":
 		return v.configure(a[1:])
+	case "roles":
+		if len(a) != 1 || o.role != "" || o.wait != 0 {
+			return nil, invalid
+		}
+		return v.local(Job{Op: "roles"})
+	case "approve":
+		if len(a) != 2 || o.wait != 0 {
+			return nil, invalid
+		}
+		return v.local(Job{Op: "approval.prompt", Ticket: name})
 	case "permissions":
 		r, err := v.permissions()
 		if err != nil {

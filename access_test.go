@@ -220,6 +220,13 @@ func TestAuthenticatedPeer(t *testing.T) {
 	defer l.Close()
 	h := serviceHost{v: v, key: key}
 	go h.peers(l)
+	available, err := cli([]string{"--socket", path, "roles", "--json"})
+	must(t, err)
+	roles, err := decodeAs[map[string]Grants](available)
+	must(t, err)
+	if len(roles) != 2 || roles["codex"]["key.use"] != ask {
+		t.Fatal("incorrect peer roles")
+	}
 	data, err := cli([]string{"--socket", path, "--role", "codex", "permissions"})
 	must(t, err)
 	r, err := decodeAs[Rights](data)

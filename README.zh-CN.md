@@ -123,12 +123,14 @@ keyper run github.example --json
 ```sh
 keyper skill install --all
 keyper skill status
-keyper action list --json
+keyper roles --json
 ```
 
 **先确认角色，再使用密钥。** 建议由你本人在「设置 → 权限与审批」或通过命令行[创建和管理角色](docs/access.zh-CN.md)。Agent 可以运行 `keyper ui start` 打开本机管理页，登录、创建角色和分配权限由你操作。
 
-例如，创建 `codex` 后，新开会话告诉 Agent「这次以 `codex` 角色使用 Fine Keyper，先确认权限，再用已批准的 `github.example` 查询当前 GitHub 账号」。Agent 应先说明自己使用的角色，再运行 `keyper --role codex permissions --json`。未分配角色时使用缺省角色。如果指定的角色不存在或权限不足，Agent 应停止并告知你，不能自行换角色或提权。
+**优先使用具名角色。** 已指定角色时沿用该角色。未指定时，Agent 先运行 `keyper roles --json`，查看当前系统账号可用的角色及实际权限，选择与自身和任务明确匹配的角色。多个角色都合适时请用户选择，没有合适角色时请用户创建或分配。**只有用户明确同意本次使用缺省角色，Agent 才能省略 `--role` 执行业务操作。** 未指定、查询失败、列表为空或权限不足都不代表同意。
+
+例如，告诉 Codex「以 `codex` 角色使用 Fine Keyper」。Agent 先说明角色并运行 `keyper --role codex permissions --json` 核对权限。
 
 Skill 自身不包含凭据。详见 [Agent 使用指南](docs/agents.md)。
 
@@ -140,15 +142,15 @@ Skill 自身不包含凭据。详见 [Agent 使用指南](docs/agents.md)。
 keyper policy add github-user --credential github --host api.github.com --method GET --path /user
 ```
 
-以下示例使用缺省角色。已分配具名角色时，Agent 应在申请和运行时都带上同一个 `--role`。
+假设用户已分配 `codex` 角色，且允许提交动作申请。
 
 ```sh
-keyper action request providers/github.yaml --json
+keyper --role codex action request providers/github.yaml --json
 ```
 
-Agent 读取返回的 `status`。只有 `approved` 才可以按用户意图运行 `keyper run github.example --json`。`pending` 表示等待，不能自行批准。系统密钥库可用或已有解锁会话时，匹配后即可直接运行。未配置权限时，锁定后可加密排队等待人工审核。
+**Agent 可以发起审批。** 对自己提交的待审 HTTPS 票据，Agent 可以保留原角色，运行 `keyper --role codex approve ID --json` 唤起所有者桌面的确认框。该命令不会自行批准或执行动作。由用户点击决定，`ask` 还需输入保险箱密码。无桌面或关闭窗口时保持待审。用户选择「稍后」后不要反复弹窗。Python、本地命令和明文注入仍需用户在私人终端审核。`approvals approve` 和 `action approve` 留给人工审阅者。
 
-自动批准仅限受约束的内置 HTTPS 请求。用 `keyper policy list` 查看规则，`keyper audit list` 查阅记录，`keyper policy disable github-user` 停用规则并撤销关联批准。[策略范围与限制](docs/actions.zh-CN.md#申请与策略)
+确认 `status` 为 `approved` 后，按用户意图运行 `keyper --role codex run github.example --json`。
 
 ## 系统用户、模型角色与逐次审批
 

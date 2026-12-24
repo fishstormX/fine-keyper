@@ -415,6 +415,14 @@ try {
     cli("--role", "codex", "action", "request", file, "--json", "--terminal"),
   );
   assert.equal(request.status, "pending");
+  const roles = JSON.parse(cli("roles", "--json"));
+  assert.deepEqual(Object.keys(roles), ["codex"]);
+  assert.equal(roles.codex["action.add"], "ask_no_password");
+  const deferred = JSON.parse(
+    cli("--role", "codex", "approve", request.ticket, "--terminal", "--json"),
+  );
+  assert.equal(deferred.status, "pending");
+  assert.equal(deferred.ticket, request.ticket);
   await tab("Pending approvals");
   await page.locator(".ticket").filter({ hasText: "codex.new" }).waitFor();
   await click("Review");

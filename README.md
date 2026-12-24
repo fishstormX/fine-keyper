@@ -123,12 +123,14 @@ You can also save the YAML under **Actions → New action**, then select **Revie
 ```sh
 keyper skill install --all
 keyper skill status
-keyper action list --json
+keyper roles --json
 ```
 
 **Confirm the role before using a key.** We recommend that you [create and manage roles](docs/access.md) yourself in **Settings → Access & approvals** or through the CLI. An agent can open the local dashboard with `keyper ui start`. You sign in, create the role and assign permissions.
 
-Once you have created `codex`, try this in a new session. *“Use Fine Keyper as `codex`. Check your permissions first, then use my approved `github.example` action to look up the current GitHub account.”* The agent should state the role and run `keyper --role codex permissions --json`. With no assignment, it uses the default role. If the assigned role is missing or lacks permission, the agent should stop and tell you without switching roles or granting itself access.
+**Choose a named role first.** Follow the user's assignment. Otherwise run `keyper roles --json` to see the named roles and effective permissions available to this OS account. Use a clear match for the agent and task. If several fit, ask the user to choose. If none fits, ask the user to create or assign one. **The default role requires explicit user consent for this task.** A missing role, empty list, error or denial never grants consent.
+
+Tell Codex “Use Fine Keyper as `codex`.” The agent states the role and checks `keyper --role codex permissions --json` before acting.
 
 The Skill contains no credentials. See [discovery paths and troubleshooting](docs/agents.md).
 
@@ -140,15 +142,15 @@ With no policies, every new request waits for review. This independent example a
 keyper policy add github-user --credential github --host api.github.com --method GET --path /user
 ```
 
-This example uses the default role. An agent with an assigned role must include the same `--role` on both the request and the run.
+This example assumes the user assigned `codex` and permits action requests.
 
 ```sh
-keyper action request providers/github.yaml --json
+keyper --role codex action request providers/github.yaml --json
 ```
 
-The agent checks `status`. Only `approved` permits `keyper run github.example --json` when requested by the user. Stop on `pending`. With keyring access or an unlocked service, a match is immediately runnable. Without access settings a locked vault can queue encrypted proposals for human review.
+**Agents may initiate review.** For a pending HTTPS ticket, run `keyper --role codex approve ID --json` with the original role and ticket ID. This opens the owner's native prompt without granting access or running the action. The owner decides and enters the vault password for `ask`. Without a desktop or after dismissal, the ticket stays pending. Respect Later and never loop prompts. Python, local commands and plaintext injection still need the owner's terminal. Leave `approvals approve` and `action approve` to human reviewers.
 
-Only constrained built-in HTTPS requests qualify. Inspect `keyper policy list` and `keyper audit list`. Revoke dependent approvals with `keyper policy disable github-user`. See [scope and limits](docs/actions.md#requests-and-policies).
+Only after `status` is `approved`, run `keyper --role codex run github.example --json` if the user requested it.
 
 ## OS users, agent roles and per-use approvals
 

@@ -92,7 +92,7 @@ func (v *Vault) use(j Job, key []byte) (any, error) {
 
 func clientOperation(op string) bool {
 	switch op {
-	case "ready", "list", "permissions", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
+	case "ready", "list", "roles", "permissions", "approval.prompt", "run", "action.request", "action.disable", "action.delete", "key.add", "key.update", "key.delete", "key.disable", "key.enable", "approval.revision", "approval.list", "approval.show", "approval.approve", "approval.reject", "approval.status":
 		return true
 	}
 	return false
@@ -104,6 +104,33 @@ func (v *Vault) useAs(j Job, key []byte, a Actor, owner bool) (any, error) {
 	}
 	if j.Op == "ready" {
 		return true, nil
+	}
+	if j.Op == "roles" {
+		s, _, err := v.read(key)
+		if err != nil {
+			return nil, err
+		}
+		return s.namedRoles(a)
+	}
+	if j.Op == "approval.prompt" {
+		// A request to reopen a ticket conveys no reviewer authority.
+		// Ignore client-supplied decisions, payloads and confirmation fields.
+		s, _, err := v.read(key)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.rights(a); err != nil {
+			return nil, err
+		}
+		t, ok := s.Tickets[j.Ticket]
+		if !ok || t.Info.Actor != a || t.Info.Status != "pending" || t.Info.Expires <= time.Now().Unix() {
+			return nil, stale
+		}
+		d := Decision{Status: "pending", Ticket: t.Info.ID, Name: t.Info.Name, Digest: t.Info.Snapshot}
+		if j.NoPopup || v.dialog == nil {
+			return d, nil
+		}
+		return v.promptSubmitted(Job{Op: "approval.prompt"}, key, a, d)
 	}
 	if err := v.drain(key); err != nil {
 		return nil, err

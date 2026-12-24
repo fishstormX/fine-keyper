@@ -213,11 +213,18 @@ func (v *Vault) promptSubmitted(j Job, key []byte, actor Actor, d Decision) (any
 		return d, nil
 	}
 	rights, err := s.rights(actor)
-	if err != nil || rights.Reviewer || !needsReview(rights.Permissions[t.Info.Op]) {
+	mode := rights.Permissions[t.Info.Op]
+	// An allowed proposal can still be waiting for destination review.
+	// Only an explicit prompt request may bring it to the desktop.
+	explicitReview := j.Op == "approval.prompt" && t.Info.Op == "action.add" && mode == allow
+	if err != nil || rights.Reviewer || (!needsReview(mode) && !explicitReview) {
 		return d, nil
 	}
 	me := localActor("")
 	if me.ID == "" || s.Access != nil && s.Access.Users[s.Access.IDs[me.ID]].Reviewer {
+		return d, nil
+	}
+	if t.Info.Op != "action.add" && t.Info.Op != "key.use" {
 		return d, nil
 	}
 	a, err := parse(s.Actions[t.Info.Name].Source)
