@@ -171,8 +171,20 @@ export function compose(source: string, script?: string) {
   return source;
 }
 export function split(source: string) {
-  const a = parse(source);
+  // The editor also sends incomplete YAML before the script has been attached.
+  let a: Action;
+  try {
+    a = parse(source);
+  } catch {
+    return { source };
+  }
   if (a.type !== "python") return { source };
+  const separator = source.lastIndexOf("\nscript: |2\n");
+  if (separator >= 0) {
+    const metadata = source.slice(0, separator);
+    if (compose(metadata, a.script) === source)
+      return { source: metadata, script: a.script };
+  }
   const { script, ...rest } = yaml(source) as Fields;
   return { source: stringify(rest), script };
 }

@@ -18,6 +18,7 @@
     "i18n/*.json",
     "providers/*.yaml",
     "native/dialog.*",
+    "native/pipe.ps1",
     "native/pip.svg",
     "sdk/python/keyper.py",
     "skills/fine-keyper",
@@ -29,7 +30,7 @@
   "scripts": {
     "build": "tsc",
     "prepare": "npm run build",
-    "test": "npm run build && node --test test/*.test.mjs",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
     "test:web": "node web/test.mjs"
   },
   "dependencies": {

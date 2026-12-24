@@ -4,7 +4,6 @@ import {
   check,
   command,
   denied,
-  fail,
   nameSchema,
   shell,
   win,
@@ -63,12 +62,10 @@ export const defaults: Grants = {
   "action.add": "ask_no_password",
 };
 export type Actor = { id: string; role?: string };
-const grantSchema = z
-  .record(
-    z.string().refine((k) => operations.some((op) => k === op)),
-    z.enum(levels),
-  )
-  .refine((g) => !Object.hasOwn(g, ""));
+const grantSchema = z.record(
+  z.string().refine((k) => operations.some((op) => k === op)),
+  z.enum(levels),
+);
 const rules = z.strictObject({
   default: grantSchema.optional(),
   roles: z.record(nameSchema, grantSchema).default({}),

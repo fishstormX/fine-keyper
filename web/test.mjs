@@ -1,3 +1,4 @@
+import { Vault } from "../dist/vault.js";
 import { chromium } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
@@ -8,20 +9,19 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 
 const dir = mkdtempSync(join(tmpdir(), "keyper-e2e-"));
-const bin = join(dir, process.platform === "win32" ? "keyper.exe" : "keyper");
+const bin = process.execPath;
+const cliPath = resolve("dist/cli.js");
 const vault = join(dir, "vault");
 const env = { ...process.env, KEYPER_HOME: vault };
 const pw = "keyper-demo-only-2026";
 const fake = "fictional-credential-for-e2e";
-const cli = (...args) => execFileSync(bin, args, { env, encoding: "utf8" });
+const cli = (...args) =>
+  execFileSync(bin, [cliPath, ...args], { env, encoding: "utf8" });
 let browser, service;
 try {
-  execFileSync(
-    "go",
-    ["test", "-count=1", "-run", "^TestCreateBrowserFixture$", "./internal/keyper"],
-    { env: { ...env, KEYPER_NEW_TEST_DIR: vault } },
-  );
-  execFileSync("go", ["build", "-o", bin, "."]);
+  const fixture = new Vault(vault);
+  fixture.init(pw, true);
+  fixture.db.close();
   const probe = createServer();
   probe.listen(0, "127.0.0.1");
   await once(probe, "listening");
@@ -49,7 +49,7 @@ try {
     ui("stop");
   }
   assert.deepEqual(ui("stop"), { running: false });
-  service = spawn(bin, ["ui", ...launch], {
+  service = spawn(bin, [cliPath, "ui", ...launch], {
     env,
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -459,7 +459,7 @@ try {
   assert.ok(deferred.message);
   const ssh = execFileSync(
     bin,
-    ["--role", "codex", "approve", request.ticket],
+    [cliPath, "--role", "codex", "approve", request.ticket],
     {
       env: { ...env, SSH_CONNECTION: "test", KEYPER_LANG: "zh" },
       encoding: "utf8",
@@ -652,6 +652,7 @@ try {
   const waiting = spawn(
     bin,
     [
+      cliPath,
       "approvals",
       "status",
       setup.ticket,
@@ -729,7 +730,11 @@ try {
   await browser?.close();
   if (service && service.exitCode == null) {
     const done = once(service, "exit");
-    service.kill();
+    try {
+      cli("ui", "stop", "--json");
+    } catch {
+      service.kill();
+    }
     await done;
   }
   rmSync(dir, { recursive: true, force: true, maxRetries: 4 });

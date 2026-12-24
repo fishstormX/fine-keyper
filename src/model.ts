@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { fieldSchema, nameSchema, strings, type Fields } from "./common.js";
-import type { Access, Actor, Grants, Mode } from "./access.js";
+import type { Access, Actor, Mode } from "./access.js";
 export const item = z.object({
   name: nameSchema,
   mode: z.enum(["manual", "managed"]).default("managed"),

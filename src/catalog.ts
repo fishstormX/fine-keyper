@@ -7,7 +7,7 @@ import {
   compose,
   type Action,
 } from "./action.js";
-import { account, defaults, rights, self, type Access } from "./access.js";
+import { account, rights, self, type Access } from "./access.js";
 import {
   check,
   stale,
@@ -18,9 +18,7 @@ import {
   validName,
   badInput,
   invalid,
-  now,
   random,
-  errorText,
   type Fields,
 } from "./common.js";
 import {

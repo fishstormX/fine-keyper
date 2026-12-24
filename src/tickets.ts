@@ -230,6 +230,7 @@ export function decide(s: State, j: Job, key: Buffer, auth: Authority) {
   const t = s.tickets[j.ticket || ""],
     i = t?.info;
   check(i?.status === "pending" && i.expires > now(), stale);
+  check(auth.owner || auth.who !== i.actor.id);
   if (j.op === "approval.reject") {
     if (
       i.op === "action.add" &&
