@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/pip.svg" width="172" height="172" alt="Pip, the Fine Keyper owl, guarding a golden key">
+  <img src="native/pip.svg" width="172" height="172" alt="Pip, the Fine Keyper owl, guarding a golden key">
 </p>
 
 <h1 align="center">Fine Keyper</h1>

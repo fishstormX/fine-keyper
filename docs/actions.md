@@ -138,7 +138,7 @@ keyper action approve hooks.notify
 keyper run hooks.notify --input build=17 --input status=passed --json
 ```
 
-`action test` checks the binding and fingerprint without executing the script. Exercise the examples locally with fictional credentials using `go test -v -count=1 -run 'TestPythonExamples|TestPythonChat|TestTrustedPython' .` with Python 3 on PATH.
+`action test` checks the binding and fingerprint without executing the script. Exercise the examples locally with fictional credentials using `go test -v -count=1 -run 'TestPythonExamples|TestPythonChat|TestTrustedPython' ./...` with Python 3 on PATH.
 
 ### Inline scripts and runtime
 

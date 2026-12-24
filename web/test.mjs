@@ -18,7 +18,7 @@ let browser, service;
 try {
   execFileSync(
     "go",
-    ["test", "-count=1", "-run", "^TestCreateBrowserFixture$", "."],
+    ["test", "-count=1", "-run", "^TestCreateBrowserFixture$", "./internal/keyper"],
     { env: { ...env, KEYPER_NEW_TEST_DIR: vault } },
   );
   execFileSync("go", ["build", "-o", bin, "."]);

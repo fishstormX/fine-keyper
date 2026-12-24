@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/pip.svg" width="172" height="172" alt="Fine Keyper 的猫头鹰 Pip 守护着一把金钥匙">
+  <img src="native/pip.svg" width="172" height="172" alt="Fine Keyper 的猫头鹰 Pip 守护着一把金钥匙">
 </p>
 
 <h1 align="center">Fine Keyper</h1>
