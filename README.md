@@ -24,6 +24,8 @@ Fine Keyper is a local vault for developers, scripts and AI agents. You define a
 > [!IMPORTANT]
 > **Keep plaintext credentials out of model conversations.** With Managed actions, Keyper sends the request or signs it locally. Compared with giving an agent a secret in its environment or a configuration file it can decrypt, this removes the need for the agent to read or forward the secret. That reduces exposure through prompts, chat history and model providers.
 >
+> **Output filtering is a best-effort safeguard.** Keyper withholds action results when it detects a plaintext secret or a common encoding such as Base64 or hex. A malicious script with access to plaintext can still transform the secret to evade detection or send it over the network. Review scripts before granting plaintext access.
+>
 > **Protect the host running Keyper.** Someone with sufficient access to the machine may still recover keys from process memory or the OS keyring. Authenticated services and explicitly authorized programs may receive plaintext. Approve only trusted scripts, programs and destinations, and limit the fields they return. See the [security model](SECURITY.md).
 
 ```console
