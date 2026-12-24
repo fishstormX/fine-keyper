@@ -331,8 +331,8 @@
   "Role names are public. Any program running under this local account can select any role.": "角色名是公开的。此本机账号下的任何程序都能选用任一角色。",
   "Saving converts this account’s effective permissions to roles and removes other accounts and reviewers. Keep the current configuration for cross-account access.": "保存后会把当前账号的实际权限转换成角色，并移除其他账号和审批人。需要跨账号访问时，请保留原配置。",
   "Remove all roles and restore the original local permissions?": "移除所有角色并恢复初始本机权限？",
-  "Verify each dashboard change": "每次修改都验证密码",
-  "When enabled, enter the vault password for changes, runs and manual reveals. Changing this setting always requires the password.": "开启后，修改数据、运行动作或查看手动凭据都要输入保险箱密码。切换此设置始终需要密码。",
+  "Verify each dashboard change": "管理页每次修改都验证密码",
+  "Applies only to the signed-in dashboard. Require the vault password for changes, approvals, runs and manual reveals. Changing this setting always requires the password. CLI authentication is separate.": "仅对已登录的管理页生效。开启后，修改、审批、运行和查看手动凭据时需要保险箱密码。切换此设置始终需要密码。命令行单独验证。",
   "Turn on password checks": "开启逐次验证",
   "Turn off password checks": "关闭逐次验证",
   "With checks off, anyone using this signed-in tab can edit permissions and reveal manual credentials until you lock the vault.": "验证关闭时，在锁定保险箱前，任何使用此已登录页面的人都能修改权限和查看手动凭据。",
@@ -395,5 +395,7 @@
   "Credential: %s": "凭据：%s",
   "Description: %s": "描述：%s",
   "Request: %s": "请求：%s",
-  "No description. Check the request details.": "未填写，请查看请求详情。"
+  "No description. Check the request details.": "未填写，请查看请求详情。",
+  "Click to enter securely": "点击此处开始安全输入",
+  "Credential value (%s)": "密钥值（%s）"
 }

@@ -194,6 +194,24 @@ func TestPromptRunConsumesOnce(t *testing.T) {
 	}
 }
 
+func TestSecureInputPurpose(t *testing.T) {
+	for _, tc := range []struct{ prompt, want string }{
+		{"Vault password", tr("Vault password")},
+		{"token", strings.Replace(tr("Credential value (%s)"), "%s", "token", 1)},
+		{"Confirm", strings.Replace(tr("Credential value (%s)"), "%s", "Confirm", 1)},
+	} {
+		v := Vault{purpose: "add test", dialog: func(_ context.Context, q dialogRequest) (dialogResponse, error) {
+			if q.Prompt != "keyper add test · "+tc.want || q.Confirm || q.Review != "" {
+				t.Error("unexpected secure input purpose")
+			}
+			return dialogResponse{Choice: "cancel"}, nil
+		}}
+		if _, err := v.input(tc.prompt, false); !errors.Is(err, cancelled) {
+			t.Fatal("unexpected cancellation result")
+		}
+	}
+}
+
 func TestSecureInputRouting(t *testing.T) {
 	v := Vault{dialog: func(_ context.Context, q dialogRequest) (dialogResponse, error) {
 		if !q.Confirm || q.Review != "" {

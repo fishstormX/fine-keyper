@@ -13,7 +13,7 @@ The dashboard and CLI use the same configuration. Update all binaries and restar
 1. Sign in to `keyper ui`. Under **Settings → Access & approvals**, choose **Default role** to configure calls without a role.
 2. Set the permission for each operation. To require approval on every run, set **Use a key** to **Ask for approval**. This is separate from approving an action version.
 3. Click **+** to add `codex`. Each new role starts with every operation denied. Choose its permissions independently.
-4. Click **Review changes**, check the affected tickets and save. With **Verify each dashboard change** enabled, enter the vault password. This switch defaults to off and always requires the password to change. It covers dashboard changes, decisions, runs and Manual reveals. It does not change CLI approvals.
+4. Click **Review changes**, check the affected tickets and save. With **Verify each dashboard change** enabled, enter the vault password. This switch defaults to off and always requires the password to change. It covers dashboard changes, decisions, runs and Manual reveals. CLI authentication is separate. Owner-mode `keyper add` asks for the vault password and then each credential field value. `keyper action create` and `keyper action import` still require the vault password.
 
 Applying changes or using **Restore defaults** replaces the whole configuration, cancels outstanding tickets, turns outstanding proposals into drafts and revokes policy approvals. Manual approvals remain subject to the new use permissions. Restoring defaults removes all assignments.
 

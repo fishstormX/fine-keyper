@@ -938,7 +938,7 @@ function App() {
                 </div>
                 <p>
                   {t(
-                    "When enabled, enter the vault password for changes, runs and manual reveals. Changing this setting always requires the password.",
+                    "Applies only to the signed-in dashboard. Require the vault password for changes, approvals, runs and manual reveals. Changing this setting always requires the password. CLI authentication is separate.",
                   )}
                 </p>
               </article>

@@ -72,7 +72,7 @@ func TestBrowserVerification(t *testing.T) {
 	if _, err = h.api(get, previous); err == nil {
 		t.Fatal("session retained")
 	}
-	for _, j := range []Job{get, {Op: "group", Name: "test"}, {Op: "action.save"}, {Op: "action.approve"}, {Op: "approval.reject"}, {Op: "run"}} {
+	for _, j := range []Job{get, {Op: "add"}, {Op: "group", Name: "test"}, {Op: "action.save"}, {Op: "action.approve"}, {Op: "approval.reject"}, {Op: "run"}} {
 		if _, err = h.api(j, token); !errors.Is(err, badPassword) {
 			t.Fatal("verification missing", j.Op, err)
 		}
@@ -86,6 +86,18 @@ func TestBrowserVerification(t *testing.T) {
 	get.Password = ""
 	_, err = h.api(get, token)
 	must(t, err)
+	// The signed-in tab can create both objects immediately after switching
+	// verification off. A CLI service token does not inherit this capability.
+	for _, j := range []Job{
+		{Op: "add", Item: Credential{Name: "github", Mode: "managed"}, Values: map[string]string{"token": fixture}},
+		{Op: "action.save", Source: templates()["github"]},
+	} {
+		if _, err = h.api(j, "cli"); err == nil {
+			t.Fatalf("CLI inherited dashboard access for %s", j.Op)
+		}
+		_, err = h.api(j, token)
+		must(t, err)
+	}
 	must(t, h.lock())
 	if len(h.manual) > 0 {
 		t.Fatal("lock retained key")

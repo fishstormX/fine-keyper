@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -69,7 +70,7 @@ func systemDialog(ctx context.Context, request dialogRequest) (dialogResponse, e
 		request.Icon = appIcon
 	}
 	request.Labels = messages{}
-	for _, key := range []string{"Details", "Hide details", "Later", "Approve", "Reject", "OK", "Cancel", "Value", "Confirm", "New vault password", "Confirm password", "Hidden input"} {
+	for _, key := range []string{"Details", "Hide details", "Later", "Approve", "Reject", "OK", "Cancel", "Value", "Confirm", "New vault password", "Confirm password", "Hidden input", "Click to enter securely"} {
 		request.Labels[key] = tr(key)
 	}
 	if request.Review != "" {
@@ -122,7 +123,9 @@ func zenityReview(ctx context.Context, request dialogRequest) (dialogResponse, e
 
 func (v *Vault) input(prompt string, confirm bool) (string, error) {
 	// A user-defined field name (even "Confirm") is data, not a label.
-	if !fieldName.MatchString(prompt) {
+	if fieldName.MatchString(prompt) && !confirm {
+		prompt = fmt.Sprintf(tr("Credential value (%s)"), prompt)
+	} else {
 		prompt = tr(prompt)
 	}
 	if v.dialog != nil {

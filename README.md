@@ -96,7 +96,7 @@ Repeated starts with the same socket settings return the existing address. Each 
 
 **Pending approvals** shows tickets for proposals, individual runs and credential changes. The list and review dialog count down to expiry and highlight the last minute. The **Expired** tab keeps the last 128 expired tickets for reference. Submit a new request to continue.
 
-**Settings → Verify each dashboard change** is off by default. After sign-in, anyone with access to that tab can edit permissions and reveal Manual credentials until you lock the vault. Enable verification to require the password for writes, approvals, runs and Manual reveals. Changing the switch always requires the password. Managed credentials cannot be revealed.
+**Settings → Verify each dashboard change** is off by default. After sign-in, anyone with access to that tab can edit permissions and reveal Manual credentials until you lock the vault. Enable verification to require the password for writes, approvals, runs and Manual reveals. Changing the switch always requires the password. CLI authentication is separate. Managed credentials cannot be revealed.
 
 ![Local dashboard showing four fictional credentials in light mode](docs/images/credentials.png)
 

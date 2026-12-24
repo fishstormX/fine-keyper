@@ -331,8 +331,8 @@
   "Role names are public. Any program running under this local account can select any role.": "ロール名は公開情報です。このアカウントで動くプログラムはどのロールでも選べます。",
   "Saving converts this account’s effective permissions to roles and removes other accounts and reviewers. Keep the current configuration for cross-account access.": "保存すると現在のアカウントの有効な権限をロールに変換し、他のアカウントと承認者を削除します。アカウント間で共有する場合は現在の設定を維持してください。",
   "Remove all roles and restore the original local permissions?": "すべてのロールを削除し、元のローカル権限に戻しますか？",
-  "Verify each dashboard change": "変更ごとにパスワードを確認",
-  "When enabled, enter the vault password for changes, runs and manual reveals. Changing this setting always requires the password.": "有効にすると変更、実行、手動認証情報の表示に保管庫のパスワードが必要です。この設定の変更には常に必要です。",
+  "Verify each dashboard change": "管理画面で変更ごとにパスワードを確認",
+  "Applies only to the signed-in dashboard. Require the vault password for changes, approvals, runs and manual reveals. Changing this setting always requires the password. CLI authentication is separate.": "ログイン中の管理画面にのみ適用されます。変更、承認、実行、手動の認証情報の表示には保管庫のパスワードが必要です。設定の切り替えには常にパスワードが必要です。CLI の認証は別です。",
   "Turn on password checks": "毎回の確認を有効にする",
   "Turn off password checks": "毎回の確認を無効にする",
   "With checks off, anyone using this signed-in tab can edit permissions and reveal manual credentials until you lock the vault.": "確認を無効にすると、ロックするまでこのタブを使える人は誰でも権限を編集し、手動認証情報を表示できます。",
@@ -395,5 +395,7 @@
   "Credential: %s": "認証情報：%s",
   "Description: %s": "説明：%s",
   "Request: %s": "リクエスト：%s",
-  "No description. Check the request details.": "説明なし。リクエストの詳細を確認してください。"
+  "No description. Check the request details.": "説明なし。リクエストの詳細を確認してください。",
+  "Click to enter securely": "クリックして安全に入力",
+  "Credential value (%s)": "認証情報の値（%s）"
 }

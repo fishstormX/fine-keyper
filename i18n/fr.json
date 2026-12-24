@@ -331,8 +331,8 @@
   "Role names are public. Any program running under this local account can select any role.": "Les noms sont publics. Tout programme de ce compte local peut choisir n’importe quel rôle.",
   "Saving converts this account’s effective permissions to roles and removes other accounts and reviewers. Keep the current configuration for cross-account access.": "L’enregistrement convertit les droits effectifs de ce compte en rôles et supprime les autres comptes et réviseurs. Conservez la configuration actuelle pour les accès entre comptes.",
   "Remove all roles and restore the original local permissions?": "Supprimer tous les rôles et rétablir les droits locaux initiaux ?",
-  "Verify each dashboard change": "Vérifier chaque modification par mot de passe",
-  "When enabled, enter the vault password for changes, runs and manual reveals. Changing this setting always requires the password.": "Si cette option est active, les modifications, exécutions et affichages d’identifiants manuels exigent le mot de passe du coffre. Ce réglage l’exige toujours.",
+  "Verify each dashboard change": "Vérifier chaque modification du tableau de bord",
+  "Applies only to the signed-in dashboard. Require the vault password for changes, approvals, runs and manual reveals. Changing this setting always requires the password. CLI authentication is separate.": "Uniquement dans le tableau de bord connecté. Le mot de passe du coffre est demandé pour les modifications, les approbations, les exécutions et l’affichage des identifiants manuels. Changer ce réglage exige toujours le mot de passe. La CLI s’authentifie séparément.",
   "Turn on password checks": "Activer les vérifications",
   "Turn off password checks": "Désactiver les vérifications",
   "With checks off, anyone using this signed-in tab can edit permissions and reveal manual credentials until you lock the vault.": "Sans vérification, toute personne ayant accès à cet onglet peut modifier les droits et voir les identifiants manuels jusqu’au verrouillage.",
@@ -395,5 +395,7 @@
   "Credential: %s": "Identifiant : %s",
   "Description: %s": "Description : %s",
   "Request: %s": "Requête : %s",
-  "No description. Check the request details.": "Aucune description. Vérifiez les détails."
+  "No description. Check the request details.": "Aucune description. Vérifiez les détails.",
+  "Click to enter securely": "Cliquez pour saisir en toute sécurité",
+  "Credential value (%s)": "Valeur de l’identifiant (%s)"
 }

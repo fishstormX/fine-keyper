@@ -331,8 +331,8 @@
   "Role names are public. Any program running under this local account can select any role.": "Los nombres son públicos. Cualquier programa de esta cuenta local puede elegir cualquier rol.",
   "Saving converts this account’s effective permissions to roles and removes other accounts and reviewers. Keep the current configuration for cross-account access.": "Al guardar, los permisos efectivos de esta cuenta pasan a roles y se eliminan las demás cuentas y los revisores. Conserva la configuración para el acceso entre cuentas.",
   "Remove all roles and restore the original local permissions?": "¿Eliminar todos los roles y restaurar los permisos locales iniciales?",
-  "Verify each dashboard change": "Verificar cada cambio con contraseña",
-  "When enabled, enter the vault password for changes, runs and manual reveals. Changing this setting always requires the password.": "Si se activa, se pide la contraseña al modificar, ejecutar o ver credenciales manuales. Cambiar este ajuste siempre requiere la contraseña.",
+  "Verify each dashboard change": "Verificar cada cambio del panel con contraseña",
+  "Applies only to the signed-in dashboard. Require the vault password for changes, approvals, runs and manual reveals. Changing this setting always requires the password. CLI authentication is separate.": "Solo se aplica al panel con sesión iniciada. Se pide la contraseña de la bóveda para cambios, aprobaciones, ejecuciones y consultas de credenciales manuales. Cambiar este ajuste siempre requiere contraseña. La CLI se autentica por separado.",
   "Turn on password checks": "Activar verificaciones",
   "Turn off password checks": "Desactivar verificaciones",
   "With checks off, anyone using this signed-in tab can edit permissions and reveal manual credentials until you lock the vault.": "Sin verificación, quien use esta pestaña podrá cambiar permisos y ver credenciales manuales hasta que bloquees la bóveda.",
@@ -395,5 +395,7 @@
   "Credential: %s": "Credencial: %s",
   "Description: %s": "Descripción: %s",
   "Request: %s": "Solicitud: %s",
-  "No description. Check the request details.": "Sin descripción. Revisa los detalles."
+  "No description. Check the request details.": "Sin descripción. Revisa los detalles.",
+  "Click to enter securely": "Haz clic para introducir el valor",
+  "Credential value (%s)": "Valor de la credencial (%s)"
 }
