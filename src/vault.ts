@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { hashRawSync } from "@node-rs/argon2";
@@ -59,7 +59,7 @@ function keyring(id: string) {
   const { Entry } = createRequire(import.meta.url)(
     "@napi-rs/keyring",
   ) as typeof import("@napi-rs/keyring");
-  return new Entry("fine-keyper", id);
+  return new Entry("fine-keyper", id, { linux: { store: "secret-service" } });
 }
 type Meta = {
   id: string;
@@ -71,6 +71,27 @@ type Meta = {
   configured: number;
   rev: number;
 };
+// Load SQLite only when opening a vault. Node 22 and early Node 24 emit a
+// synchronous experimental notice on first load that would corrupt JSON errors.
+// Keep every other warning and restore the handler before opening any files.
+function sqlite() {
+  const emit = process.emitWarning;
+  try {
+    process.emitWarning = function (...args: unknown[]) {
+      if (
+        args[1] === "ExperimentalWarning" &&
+        String(args[0]).startsWith("SQLite is an experimental feature")
+      )
+        return;
+      Reflect.apply(emit, process, args);
+    };
+    return createRequire(import.meta.url)(
+      "node:sqlite",
+    ) as typeof import("node:sqlite");
+  } finally {
+    process.emitWarning = emit;
+  }
+}
 export class Vault {
   readonly db: DatabaseSync;
   readonly dir: string;
@@ -85,6 +106,7 @@ export class Vault {
     );
     const path = join(dir, "keyper-v2.db");
     if (existsSync(path)) check(lstatSync(path).isFile());
+    const { DatabaseSync } = sqlite();
     this.db = new DatabaseSync(path);
     this.db.exec(
       "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS vault(slot INTEGER PRIMARY KEY CHECK(slot=1),id TEXT,salt TEXT,wrapped TEXT,pub BLOB,system INTEGER,locked INTEGER,configured INTEGER,rev INTEGER,data TEXT); CREATE TABLE IF NOT EXISTS inbox(seq INTEGER PRIMARY KEY AUTOINCREMENT,box BLOB);CREATE TABLE IF NOT EXISTS prompts(id TEXT PRIMARY KEY,until INTEGER)",

@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-5162cc"></a>
-  <img alt="Go 1.23.3+" src="https://img.shields.io/badge/Go-1.23.3%2B-087d98">
+  <img alt="Node.js 22.13+" src="https://img.shields.io/badge/Node.js-22.13%2B-43853d">
   <img alt="macOS / Windows / Linux" src="https://img.shields.io/badge/macOS_·_Windows_·_Linux-252a3a">
   <a href="skills/fine-keyper/SKILL.md"><img alt="Agent Skills" src="https://img.shields.io/badge/Agent_Skills-fine--keyper-6451ce"></a>
 </p>
@@ -44,30 +44,21 @@ $ keyper run github.example --json
 
 ## Quick start
 
-Use Git and **Go 1.23.3 or newer**. The dashboard and Skill are embedded. Node.js is only needed to change the UI. Python 3 is optional for Python actions.
+Use **Node.js 22.13 or newer and npm**. The package includes the dashboard, native dialog resources and Agent Skill. Only Python actions require Python 3.
 
-### 1. Install from source
+### 1. Install with npm
 
-```sh
-git clone https://github.com/fishstormX/fine-keyper.git
-cd fine-keyper
-```
-
-**macOS / Linux**
+Download and unzip the `fine-keyper-npm` artifact from a successful GitHub Actions run. Run these commands in the folder containing the tarball on macOS, Linux or Windows.
 
 ```sh
-sh scripts/install.sh
-export PATH="$HOME/.local/bin:$PATH"
+npm install -g ./fine-keyper-0.2.0-dev.tgz
+keyper version
 ```
 
-**Windows PowerShell**
+To build from a source archive, run `npm ci` and `npm pack` at the repository root, then use the same installation command. Developers can run `node dist/cli.js --help` directly. The package provides both `keyper` and `fkeyper`. If a global command conflicts, install locally and use `npm exec -- fkeyper`.
 
-```powershell
-.\scripts\install.ps1
-$env:Path = "$env:LOCALAPPDATA\FineKeyper\bin;$env:Path"
-```
-
-The installers use `fkeyper` if `keyper` is occupied. Use the printed executable name throughout. Add its directory to your profile for new terminals. To pick a different destination, set `KEYPER_BIN_DIR` or build manually with `go build -o ./keyper .` (Windows: `go build -o keyper.exe .`).
+> [!IMPORTANT]
+> The TypeScript edition uses a separate `~/.fine-keyper/keyper-v2.db`. It does not read, migrate or remove the earlier `vault.db`. Retain your backups, initialize a new vault and enter credentials again.
 
 ### 2. Open the vault
 
@@ -78,7 +69,7 @@ keyper ui
 
 The CLI and native dialogs follow the system language. The dashboard follows your browser unless you select a language using the globe menu. Choose **System language** to return to automatic selection. Supported languages are English, Simplified Chinese, Japanese, Korean, Spanish and French. Use `KEYPER_LANG` (`en`, `zh`, `ja`, `ko`, `es`, `fr`) to override the CLI and native dialogs.
 
-On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux, SSH and headless sessions use the terminal for password entry.
+On macOS and Windows, enter and confirm your password in one secure window. Use `--terminal` for hidden terminal input. Linux desktops can use Zenity. SSH and headless sessions use hidden terminal input.
 
 Choose a unique passphrase of at least 12 characters. Keep it safe. There is no password reset. Both `keyper ui` and `keyper ui start` open [the dashboard](http://127.0.0.1:17861) on a desktop. Use `--no-open` to skip the browser or `--port 17862` to choose a different port. SSH and headless sessions only print the address. Leave the terminal open while using the dashboard. Use `keyper init --manual` on a fresh installation to skip OS storage.
 
@@ -104,7 +95,7 @@ Repeated starts with the same socket settings return the existing address. Each 
 
 ### 3. Try an approved action
 
-From a second terminal at the repository root, create a Managed credential. Use a scoped GitHub token **only at the hidden prompt**. The sample calls `GET https://api.github.com/user` and returns only `login` and `id`.
+In a second terminal, create a Managed credential. If you installed the tarball, use the dashboard template or save the output of `keyper provider show github` as `providers/github.yaml` in a local folder first. Use a scoped GitHub token **only at the hidden prompt**. The sample calls `GET https://api.github.com/user` and returns only `login` and `id`.
 
 ```sh
 keyper add github --mode managed --fields token --group work

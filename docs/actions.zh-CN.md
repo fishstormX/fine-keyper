@@ -118,7 +118,7 @@ keyper action approve hooks.notify
 keyper run hooks.notify --input build=17 --input status=passed --json
 ```
 
-`action test` 只检查凭据绑定和指纹，不会执行代码。安装 Python 3 并加入 PATH 后，可运行 `go test -v -count=1 -run 'TestPythonExamples|TestPythonChat|TestTrustedPython' ./...`，使用虚构凭据在本地验证这些示例。
+`action test` 只检查凭据绑定和指纹，不会执行代码。安装 Python 3 并加入 PATH 后，可运行 `npm test`，使用虚构凭据在本地验证这些示例。
 
 ### 内联脚本与运行环境
 

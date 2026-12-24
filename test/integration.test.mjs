@@ -226,6 +226,7 @@ test("CLI never accepts piped passwords and installs only unmodified skills", (t
     );
   const result = run(["init", "--manual"]);
   assert.notEqual(result.status, 0);
+  assert.match(JSON.parse(result.stderr).error, /interactive terminal/);
   assert.equal(JSON.parse(run(["doctor"]).stdout).initialized, false);
   assert.notEqual(run(["init", "--prompt"]).status, 0);
   for (const lang of ["en", "fr", "zh", "es", "ko", "ja"]) {

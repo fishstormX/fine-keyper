@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/fishstormX/fine-keyper/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-5162cc"></a>
-  <img alt="Go 1.23.3+" src="https://img.shields.io/badge/Go-1.23.3%2B-087d98">
+  <img alt="Node.js 22.13+" src="https://img.shields.io/badge/Node.js-22.13%2B-43853d">
   <img alt="macOS / Windows / Linux" src="https://img.shields.io/badge/macOS_·_Windows_·_Linux-252a3a">
   <a href="skills/fine-keyper/SKILL.md"><img alt="Agent Skills" src="https://img.shields.io/badge/Agent_Skills-fine--keyper-6451ce"></a>
 </p>
@@ -44,30 +44,21 @@ $ keyper run github.example --json
 
 ## 快速开始
 
-安装 Git 和 **Go 1.23.3 或更高版本**。页面和 Skill 已内嵌，使用时无须 Node.js。只有运行 Python 操作时才需要 Python 3。
+需要 **Node.js 22.13 或更高版本和 npm**。安装包包含管理页、原生弹窗资源和 Agent Skill。只有 Python 动作需要 Python 3。
 
-### 1. 从源码安装
+### 1. 用 npm 安装
 
-```sh
-git clone https://github.com/fishstormX/fine-keyper.git
-cd fine-keyper
-```
-
-**macOS / Linux**
+从通过测试的 GitHub Actions 运行中下载 `fine-keyper-npm` 构件并解压。在包含安装包的目录中执行以下命令。三个桌面平台使用同一份安装包。
 
 ```sh
-sh scripts/install.sh
-export PATH="$HOME/.local/bin:$PATH"
+npm install -g ./fine-keyper-0.2.0-dev.tgz
+keyper version
 ```
 
-**Windows PowerShell**
+也可以下载仓库源码并解压，在根目录运行 `npm ci` 和 `npm pack`，再执行上面的安装命令。开发时可以直接运行 `node dist/cli.js --help`。包提供 `keyper` 和 `fkeyper` 两个命令。若全局命令名冲突，请使用本地安装和 `npm exec -- fkeyper`。
 
-```powershell
-.\scripts\install.ps1
-$env:Path = "$env:LOCALAPPDATA\FineKeyper\bin;$env:Path"
-```
-
-若 `keyper` 已被占用，安装器会尝试 `fkeyper`。后续示例使用安装器打印的命令名。建议把安装目录加入长期 PATH。可设置 `KEYPER_BIN_DIR` 自定义目录，也可直接运行 `go build -o ./keyper .`，Windows 使用 `go build -o keyper.exe .`。
+> [!IMPORTANT]
+> TypeScript 版使用独立的 `~/.fine-keyper/keyper-v2.db`。不会读取、迁移或删除旧版 `vault.db`。请保留原有备份，在新版重新初始化并录入凭据。
 
 ### 2. 创建并打开保险箱
 
@@ -78,7 +69,7 @@ keyper ui
 
 命令行和原生弹窗默认跟随系统语言。管理页默认跟随浏览器语言，可点击右上角的地球图标切换，选择「跟随系统」即可恢复自动选择。支持简体中文、英语、日语、韩语、西班牙语和法语。可用 `KEYPER_LANG`（`zh`、`en`、`ja`、`ko`、`es`、`fr`）指定命令行和原生弹窗的语言。
 
-macOS 和 Windows 默认在同一个安全窗口设置并确认口令。加 `--terminal` 可使用终端隐藏输入。Linux、SSH 和无桌面会话也使用终端输入口令。
+macOS 和 Windows 默认在同一个安全窗口设置并确认口令。加 `--terminal` 可使用终端隐藏输入。Linux 桌面可使用 Zenity。SSH 和无桌面会话使用终端隐藏输入。
 
 使用至少 12 个字符的独立密码，请自行妥善保存，无法重置。图形桌面下，`keyper ui` 和 `keyper ui start` 均会自动打开[本机管理面板](http://127.0.0.1:17861)。用 `--no-open` 跳过浏览器，用 `--port 17862` 指定其他端口。SSH 或无桌面时只打印地址。前台模式需要保持终端运行。若不使用系统密钥库，首次初始化改用 `keyper init --manual`。
 
@@ -104,7 +95,7 @@ keyper ui stop     # 关闭面板和它开启的跨账号连接
 
 ### 3. 运行第一个操作
 
-在仓库根目录打开第二个终端，创建一组名为 `github` 的自动凭据。仅在隐藏输入提示出现后录入权限受限的 GitHub Token。示例访问 `GET https://api.github.com/user`，只返回账号和编号。
+打开第二个终端，创建一组名为 `github` 的自动凭据。若从压缩包安装，可在管理页使用内置模板，或先将 `keyper provider show github` 的输出保存到本地 `providers/github.yaml`。仅在隐藏输入提示出现后录入权限受限的 GitHub Token。示例访问 `GET https://api.github.com/user`，只返回账号和编号。
 
 ```sh
 keyper add github --mode managed --fields token --group work
